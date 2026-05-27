@@ -1,0 +1,18 @@
+# Private key — NEVER commit
+zlic_private.pem
+
+# Public key (safe to commit, but usually embedded in binary)
+# zlic_public.pem
+
+# Generated license files
+*.zlic
+
+# Build artifacts
+dist/
+office-space-node
+office-space-node.exe
+
+# IDE
+.idea/
+.vscode/
+*.swp
