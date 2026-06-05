@@ -1,4 +1,4 @@
-# install-service.ps1 — install the Office Space Node as a Windows service via NSSM.
+# install-service.ps1 - install the Office Space Node as a Windows service via NSSM.
 #
 # Run from the extracted release folder in an ELEVATED PowerShell:
 #   .\install-service.ps1
@@ -7,7 +7,7 @@
 # installed automatically. Configure .env (copy from .env.example) first.
 $ErrorActionPreference = "Stop"
 
-# ── Admin check ──────────────────────────────────────────────────────────────
+# -- Admin check --------------------------------------------------------------
 $isAdmin = ([Security.Principal.WindowsPrincipal] `
     [Security.Principal.WindowsIdentity]::GetCurrent()
     ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -21,11 +21,11 @@ $serviceName = "OfficeSpaceNode"
 $exe         = Join-Path $dir "office-space-node.exe"
 $envFile     = Join-Path $dir ".env"
 
-# ── Ensure NSSM ──────────────────────────────────────────────────────────────
+# -- Ensure NSSM --------------------------------------------------------------
 $nssm = (Get-Command nssm -ErrorAction SilentlyContinue)
 if (-not $nssm) {
     if (Get-Command choco -ErrorAction SilentlyContinue) {
-        Write-Host "[install] installing NSSM via Chocolatey…"
+        Write-Host "[install] installing NSSM via Chocolatey..."
         choco install nssm -y
     } else {
         Write-Error "NSSM not found. Install it from https://nssm.cc or run: choco install nssm"
@@ -33,7 +33,7 @@ if (-not $nssm) {
     }
 }
 
-# ── (Re)install the service ──────────────────────────────────────────────────
+# -- (Re)install the service --------------------------------------------------
 Write-Host "[install] configuring service '$serviceName'"
 & nssm stop    $serviceName 2>$null
 & nssm remove  $serviceName confirm 2>$null
@@ -42,7 +42,7 @@ Write-Host "[install] configuring service '$serviceName'"
 & nssm set     $serviceName AppExit Default Restart
 & nssm set     $serviceName Start SERVICE_AUTO_START
 
-# ── Load .env into the service environment ───────────────────────────────────
+# -- Load .env into the service environment -----------------------------------
 if (Test-Path $envFile) {
     $pairs = @()
     Get-Content $envFile | ForEach-Object {
@@ -58,7 +58,7 @@ if (Test-Path $envFile) {
     Write-Host "[install] service '$serviceName' installed and started."
     Write-Host "          Manage with: nssm restart/stop/status $serviceName"
 } else {
-    Write-Host "[install] service installed but NOT started — create .env first:"
+    Write-Host "[install] service installed but NOT started - create .env first:"
     Write-Host "          Copy-Item .env.example .env ; notepad .env"
     Write-Host "          (re-run this script, or: nssm start $serviceName after setting env)"
 }

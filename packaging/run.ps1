@@ -1,7 +1,7 @@
-# run.ps1 — launch the Office Space Node, loading settings from .env if present.
+# run.ps1 - launch the Office Space Node, loading settings from .env if present.
 #
 #   .\run.ps1                   # uses .env + defaults
-#   .\run.ps1 --mode branch …   # extra flags are passed straight through
+#   .\run.ps1 --mode branch ...   # extra flags are passed straight through
 $ErrorActionPreference = "Stop"
 
 $dir     = $PSScriptRoot
@@ -19,7 +19,7 @@ if (Test-Path $envFile) {
         }
     }
 } else {
-    Write-Host "[run] no .env found — relying on flags/defaults (copy .env.example -> .env to configure)"
+    Write-Host "[run] no .env found - relying on flags/defaults (copy .env.example -> .env to configure)"
 }
 
 $exe = Join-Path $dir "office-space-node.exe"
