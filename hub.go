@@ -403,7 +403,16 @@ func (c *client) readPump() {
 	for {
 		msgType, payload, err := c.conn.ReadMessage()
 		if err != nil {
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseNormalClosure) {
+			// Mobile devices disconnect abruptly all the time (screen sleep,
+			// app backgrounded, Wi-Fi<->cellular switch). Codes 1006/1005 and
+			// the clean-close codes are all NORMAL — only log genuinely
+			// unexpected errors so the log isn't drowned in benign disconnects.
+			if websocket.IsUnexpectedCloseError(err,
+				websocket.CloseNormalClosure,   // 1000
+				websocket.CloseGoingAway,       // 1001
+				websocket.CloseAbnormalClosure, // 1006 — typical mobile drop
+				websocket.CloseNoStatusReceived, // 1005
+			) {
 				log.Printf("[hub] device=%s read error: %v", c.deviceId, err)
 			}
 			return

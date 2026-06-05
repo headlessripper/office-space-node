@@ -47,21 +47,32 @@ func pushTelemetry(cfg *Config, nodeId string, relay Relay, startTime time.Time)
 	}
 	body, _ := json.Marshal(payload)
 
-	req, err := http.NewRequest(http.MethodPost, cfg.APIURL+"/api/nodes/telemetry", bytes.NewReader(body))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Org-Key", cfg.OrgKey)
-
 	// 30 s timeout: telemetry hits a serverless endpoint that can cold-start and
 	// make several database round-trips, occasionally exceeding a tight 10 s
 	// budget. Telemetry is non-critical, so we'd rather wait than spam failures.
 	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		log.Printf("[telemetry] push failed (non-fatal): %v", err)
-		return
+
+	// Best-effort with one retry — rides out transient network blips (a flaky
+	// Wi-Fi moment or a Vercel cold start) so a single hiccup doesn't log an
+	// error. Telemetry runs every 60 s regardless, so this never blocks relaying.
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		req, err := http.NewRequest(http.MethodPost, cfg.APIURL+"/api/nodes/telemetry", bytes.NewReader(body))
+		if err != nil {
+			return
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Org-Key", cfg.OrgKey)
+
+		resp, err := client.Do(req)
+		if err == nil {
+			resp.Body.Close()
+			return
+		}
+		lastErr = err
+		if attempt == 0 {
+			time.Sleep(3 * time.Second)
+		}
 	}
-	resp.Body.Close()
+	log.Printf("[telemetry] push failed after retry (non-fatal, stats only): %v", lastErr)
 }
