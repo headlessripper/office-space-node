@@ -1,0 +1,20 @@
+# Normalise line endings so release scripts work on every platform.
+* text=auto
+
+# Unix shell scripts MUST stay LF or they break on Linux/macOS
+# (`/bin/bash^M: bad interpreter`).
+*.sh        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+Makefile    text eol=lf
+
+# Go sources use LF
+*.go        text eol=lf
+
+# Windows scripts use CRLF
+*.ps1       text eol=crlf
+
+# Treat keys/binaries as binary (no EOL conversion)
+*.pem       binary
+*.zlic      binary
+*.exe       binary

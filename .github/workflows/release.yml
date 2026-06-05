@@ -1,0 +1,84 @@
+name: Release
+
+# Build and publish release archives whenever a version tag is pushed.
+#   git tag v1.0.0
+#   git push origin v1.0.0
+# GitHub then cross-compiles every platform, bundles the accessories, and
+# attaches the archives + SHA256SUMS.txt to a new GitHub Release.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write   # required to create the release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Build, package, checksums
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME}"
+          BINARY="office-space-node"
+          DIST="dist"
+          ARCH="dist/archives"
+          LDFLAGS="-X main.Version=${VERSION} -s -w"
+          mkdir -p "$ARCH"
+
+          # platform : ext : format
+          PLATFORMS="windows/amd64/.exe/zip linux/amd64//tar.gz linux/arm64//tar.gz darwin/amd64//tar.gz darwin/arm64//tar.gz"
+
+          for entry in $PLATFORMS; do
+            OS="$(echo "$entry"  | cut -d/ -f1)"
+            ARCHT="$(echo "$entry" | cut -d/ -f2)"
+            EXT="$(echo "$entry"  | cut -d/ -f3)"
+            FMT="$(echo "$entry"  | cut -d/ -f4)"
+
+            echo "::group::build ${OS}-${ARCHT}"
+            CGO_ENABLED=0 GOOS="$OS" GOARCH="$ARCHT" \
+              go build -ldflags "$LDFLAGS" -o "$DIST/$BINARY-$OS-$ARCHT$EXT" .
+
+            PKG="$BINARY-$VERSION-$OS-$ARCHT"
+            STAGE="$(mktemp -d)/$PKG"
+            mkdir -p "$STAGE"
+            cp "$DIST/$BINARY-$OS-$ARCHT$EXT" "$STAGE/$BINARY$EXT"
+            cp README.md .env.example zlic_public.pem "$STAGE/"
+            if [ "$OS" = "windows" ]; then
+              cp packaging/run.ps1 packaging/install-service.ps1 "$STAGE/"
+            else
+              cp packaging/run.sh packaging/install-service.sh "$STAGE/"
+              chmod +x "$STAGE/$BINARY" "$STAGE/run.sh" "$STAGE/install-service.sh"
+            fi
+
+            PARENT="$(dirname "$STAGE")"
+            if [ "$FMT" = "zip" ]; then
+              ( cd "$PARENT" && zip -qr "$PKG.zip" "$PKG" )
+              mv "$PARENT/$PKG.zip" "$ARCH/"
+            else
+              tar -czf "$ARCH/$PKG.tar.gz" -C "$PARENT" "$PKG"
+            fi
+            echo "::endgroup::"
+          done
+
+          ( cd "$ARCH" && sha256sum * > SHA256SUMS.txt )
+          echo "Built archives:"
+          ls -lh "$ARCH"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/archives/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false

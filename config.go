@@ -2,9 +2,16 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"strconv"
 )
+
+// Version is injected at build time via -ldflags "-X main.Version=<tag>".
+// Falls back to "dev" for un-tagged local builds. Reported to the API on
+// register/heartbeat and used by the self-update check to decide if a newer
+// release is available.
+var Version = "dev"
 
 // Config holds all runtime configuration resolved from flags and environment variables.
 // Flags take precedence over env vars; env vars provide defaults.
@@ -35,9 +42,16 @@ func parseConfig() *Config {
 	flag.StringVar(&cfg.APIURL, "api-url", envStr("OFFICE_SPACE_API_URL", "https://zashiron.org"), "Zashiron API base URL")
 	flag.StringVar(&cfg.LicenseFile, "license-file", envStr("OFFICE_SPACE_LICENSE_FILE", ""), "Path to .zlic file (air-gapped mode)")
 	flag.StringVar(&cfg.NodeIDFile, "node-id-file", envStr("OFFICE_SPACE_NODE_ID_FILE", "node-id"), "Path to persist node UUID")
-	flag.StringVar(&cfg.Version, "version-string", "1.0.0", "Version string reported to the API")
+	flag.StringVar(&cfg.Version, "version-string", Version, "Version string reported to the API")
+
+	showVersion := flag.Bool("version", false, "Print version and exit")
 
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println("office-space-node", Version)
+		os.Exit(0)
+	}
 	return cfg
 }
 

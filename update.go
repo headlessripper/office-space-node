@@ -155,12 +155,31 @@ func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 	}
 	log.Printf("[update] SHA256 verified (%s…)", actualHash[:16])
 
-	// 4. Atomically replace the current binary.
-	if err := os.Rename(tmpPath, exe); err != nil {
-		log.Printf("[update] failed to replace binary: %v", err)
+	// 4. Replace the current binary.
+	//
+	// On Windows you cannot rename a new file directly OVER a running .exe —
+	// the OS holds a lock on the running image, so os.Rename(tmp, exe) fails
+	// with a sharing violation. Windows DOES, however, allow renaming the
+	// running .exe itself to a new name. So we move the current binary aside
+	// first, then move the new binary into place. This dance is harmless on
+	// Unix too, so we do it on every platform for consistency.
+	backup := exe + ".old"
+	_ = os.Remove(backup) // clear any leftover from a previous update
+	if err := os.Rename(exe, backup); err != nil {
+		log.Printf("[update] cannot move current binary aside: %v", err)
 		os.Remove(tmpPath)
 		return
 	}
+	if err := os.Rename(tmpPath, exe); err != nil {
+		// Roll back so the node keeps running on the current binary.
+		_ = os.Rename(backup, exe)
+		os.Remove(tmpPath)
+		log.Printf("[update] failed to move new binary into place: %v — rolled back", err)
+		return
+	}
+	// Best-effort cleanup. On Windows the .old file is still the running image
+	// and can't be deleted until the next launch; that's fine — ignore the error.
+	_ = os.Remove(backup)
 	log.Printf("[update] binary replaced — restarting as v%s", latestVersion)
 
 	// 5. Re-exec (platform-specific).

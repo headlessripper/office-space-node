@@ -134,13 +134,26 @@ func (h *Hub) run() {
 	for {
 		select {
 		case c := <-h.register:
+			// If a client with this deviceId is already registered (a stale
+			// connection that hasn't timed out yet, e.g. the device dropped Wi-Fi
+			// and reconnected), evict the old one FIRST. Without this, the old
+			// connection's eventual unregister would delete the NEW client from
+			// the map and tear down the live connection.
+			if old, ok := h.clients[c.deviceId]; ok && old != c {
+				old.conn.Close()
+				close(old.send)
+				// No peer_left broadcast — the device is reconnecting, not leaving.
+			}
 			h.clients[c.deviceId] = c
 			h.publishSnapshot()
 			h.sendWelcome(c)
 			h.broadcastPeerJoined(c)
 
 		case c := <-h.unregister:
-			if _, ok := h.clients[c.deviceId]; ok {
+			// Only unregister if the map still points to THIS exact client.
+			// A reconnected client may have already replaced it (see register),
+			// in which case this stale unregister must be ignored.
+			if existing, ok := h.clients[c.deviceId]; ok && existing == c {
 				delete(h.clients, c.deviceId)
 				close(c.send)
 				h.publishSnapshot()

@@ -12,6 +12,9 @@ dist/
 office-space-node
 office-space-node.exe
 
+# Local manual staging folder (superseded by build.ps1 + release workflow)
+Office Space Node/
+
 # IDE
 .idea/
 .vscode/

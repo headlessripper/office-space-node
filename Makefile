@@ -68,32 +68,46 @@ sign-license:
 	GOOS=darwin  GOARCH=arm64 go build $(LDFLAGS) -o $(DIST)/$(SIGNER)-darwin-arm64        ./cmd/sign-license
 	@echo "  ✓ sign-license binaries in $(DIST)/"
 
-# ── Create ZIP distribution archives ─────────────────────────────────────────
-package: dist sign-license
+# ── Create distribution archives ──────────────────────────────────────────────
+# Windows → .zip, Unix → .tar.gz. Each archive bundles the binary, README,
+# .env.example, zlic_public.pem, and the platform launcher/service installer.
+package: dist
 	@mkdir -p $(ARCH)
-	@$(MAKE) _zip PLATFORM=windows-amd64 EXT=.exe
-	@$(MAKE) _zip PLATFORM=linux-amd64   EXT=
-	@$(MAKE) _zip PLATFORM=linux-arm64   EXT=
-	@$(MAKE) _zip PLATFORM=darwin-amd64  EXT=
-	@$(MAKE) _zip PLATFORM=darwin-arm64  EXT=
+	@$(MAKE) _pkg PLATFORM=windows-amd64 EXT=.exe FMT=zip    OSKIND=windows
+	@$(MAKE) _pkg PLATFORM=linux-amd64   EXT=     FMT=tar.gz OSKIND=unix
+	@$(MAKE) _pkg PLATFORM=linux-arm64   EXT=     FMT=tar.gz OSKIND=unix
+	@$(MAKE) _pkg PLATFORM=darwin-amd64  EXT=     FMT=tar.gz OSKIND=unix
+	@$(MAKE) _pkg PLATFORM=darwin-arm64  EXT=     FMT=tar.gz OSKIND=unix
+	@cd $(ARCH) && rm -f SHA256SUMS.txt && shasum -a 256 * > SHA256SUMS.txt 2>/dev/null || \
+	   (cd $(ARCH) && sha256sum * > SHA256SUMS.txt)
 	@echo ""
-	@echo "Distribution archives ready in $(ARCH)/"
+	@echo "Release $(VERSION) ready in $(ARCH)/ — upload every file to the GitHub release:"
 	@ls -lh $(ARCH)/
 
-# Internal helper: build one ZIP archive for the given platform
-_zip:
+# Internal helper: assemble + compress one platform archive.
+_pkg:
 	@TMPDIR=$$(mktemp -d) && \
 	  PKGNAME="$(BINARY)-$(VERSION)-$(PLATFORM)" && \
-	  mkdir "$$TMPDIR/$$PKGNAME" && \
-	  cp "$(DIST)/$(BINARY)-$(PLATFORM)$(EXT)" "$$TMPDIR/$$PKGNAME/$(BINARY)$(EXT)" && \
-	  cp ".env.example"                          "$$TMPDIR/$$PKGNAME/.env.example" && \
-	  cp "SETUP.md"                              "$$TMPDIR/$$PKGNAME/README.md" && \
-	  cd "$$TMPDIR" && zip -qr "$(CURDIR)/$(ARCH)/$$PKGNAME.zip" "$$PKGNAME" && \
+	  D="$$TMPDIR/$$PKGNAME" && mkdir "$$D" && \
+	  cp "$(DIST)/$(BINARY)-$(PLATFORM)$(EXT)" "$$D/$(BINARY)$(EXT)" && \
+	  cp "README.md" ".env.example" "zlic_public.pem" "$$D/" && \
+	  if [ "$(OSKIND)" = "windows" ]; then \
+	     cp "packaging/run.ps1" "packaging/install-service.ps1" "$$D/"; \
+	  else \
+	     cp "packaging/run.sh" "packaging/install-service.sh" "$$D/" && \
+	     chmod +x "$$D/$(BINARY)" "$$D/run.sh" "$$D/install-service.sh"; \
+	  fi && \
+	  cd "$$TMPDIR" && \
+	  if [ "$(FMT)" = "zip" ]; then \
+	     zip -qr "$(CURDIR)/$(ARCH)/$$PKGNAME.zip" "$$PKGNAME"; \
+	  else \
+	     tar -czf "$(CURDIR)/$(ARCH)/$$PKGNAME.tar.gz" "$$PKGNAME"; \
+	  fi && \
 	  rm -rf "$$TMPDIR" && \
-	  echo "  ✓ $(ARCH)/$$PKGNAME.zip"
+	  echo "  ✓ $(ARCH)/$$PKGNAME.$(FMT)"
 
 # ── Build everything ──────────────────────────────────────────────────────────
-all: dist package sign-license
+all: dist package
 
 # ── Clean ─────────────────────────────────────────────────────────────────────
 clean:

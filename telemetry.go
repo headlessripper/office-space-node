@@ -54,10 +54,13 @@ func pushTelemetry(cfg *Config, nodeId string, relay Relay, startTime time.Time)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Org-Key", cfg.OrgKey)
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	// 30 s timeout: telemetry hits a serverless endpoint that can cold-start and
+	// make several database round-trips, occasionally exceeding a tight 10 s
+	// budget. Telemetry is non-critical, so we'd rather wait than spam failures.
+	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		log.Printf("[telemetry] push failed: %v", err)
+		log.Printf("[telemetry] push failed (non-fatal): %v", err)
 		return
 	}
 	resp.Body.Close()
