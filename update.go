@@ -1,6 +1,10 @@
 package main
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -191,10 +195,22 @@ func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 	}
 	log.Printf("[update] SHA256 verified (%s…)", actualHash[:16])
 
+	// 3b. Extract the binary from the archive (.zip on Windows, .tar.gz else).
+	// Release assets bundle the binary alongside README/.env.example/etc.
+	newBin, err := extractBinary(tmpPath, exe)
+	os.Remove(tmpPath) // archive no longer needed
+	if err != nil {
+		log.Printf("[update] failed to extract binary from archive: %v", err)
+		if newBin != "" {
+			os.Remove(newBin)
+		}
+		return
+	}
+
 	// 4. Replace the current binary.
 	//
 	// On Windows you cannot rename a new file directly OVER a running .exe —
-	// the OS holds a lock on the running image, so os.Rename(tmp, exe) fails
+	// the OS holds a lock on the running image, so os.Rename(new, exe) fails
 	// with a sharing violation. Windows DOES, however, allow renaming the
 	// running .exe itself to a new name. So we move the current binary aside
 	// first, then move the new binary into place. This dance is harmless on
@@ -203,13 +219,13 @@ func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 	_ = os.Remove(backup) // clear any leftover from a previous update
 	if err := os.Rename(exe, backup); err != nil {
 		log.Printf("[update] cannot move current binary aside: %v", err)
-		os.Remove(tmpPath)
+		os.Remove(newBin)
 		return
 	}
-	if err := os.Rename(tmpPath, exe); err != nil {
+	if err := os.Rename(newBin, exe); err != nil {
 		// Roll back so the node keeps running on the current binary.
 		_ = os.Rename(backup, exe)
-		os.Remove(tmpPath)
+		os.Remove(newBin)
 		log.Printf("[update] failed to move new binary into place: %v — rolled back", err)
 		return
 	}
@@ -220,4 +236,79 @@ func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 
 	// 5. Re-exec (platform-specific).
 	doRestart(exe)
+}
+
+// extractBinary pulls the office-space-node[.exe] file out of a downloaded
+// release archive (zip or tar.gz) and writes it to exe+".new". Returns the
+// path of the extracted binary.
+func extractBinary(archivePath, exe string) (string, error) {
+	data, err := os.ReadFile(archivePath)
+	if err != nil {
+		return "", err
+	}
+
+	binName := "office-space-node"
+	if runtime.GOOS == "windows" {
+		binName = "office-space-node.exe"
+	}
+	outPath := exe + ".new"
+
+	// ZIP — magic "PK\x03\x04"
+	if len(data) >= 4 && data[0] == 'P' && data[1] == 'K' {
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			return "", err
+		}
+		for _, f := range zr.File {
+			if filepath.Base(f.Name) == binName {
+				rc, err := f.Open()
+				if err != nil {
+					return "", err
+				}
+				defer rc.Close()
+				return writeExtracted(outPath, rc)
+			}
+		}
+		return "", fmt.Errorf("%q not found in zip archive", binName)
+	}
+
+	// GZIP — magic 0x1f 0x8b → tar stream inside
+	if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
+		gz, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return "", err
+		}
+		defer gz.Close()
+		tr := tar.NewReader(gz)
+		for {
+			hdr, err := tr.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return "", err
+			}
+			if filepath.Base(hdr.Name) == binName {
+				return writeExtracted(outPath, tr)
+			}
+		}
+		return "", fmt.Errorf("%q not found in tar.gz archive", binName)
+	}
+
+	return "", fmt.Errorf("unrecognised archive format (not zip or gzip)")
+}
+
+// writeExtracted streams r into a fresh executable file at outPath.
+func writeExtracted(outPath string, r io.Reader) (string, error) {
+	out, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return "", err
+	}
+	_, err = io.Copy(out, r)
+	out.Close()
+	if err != nil {
+		os.Remove(outPath)
+		return "", err
+	}
+	return outPath, nil
 }
