@@ -39,6 +39,28 @@ func currentPlatformKey() string {
 	return os + "-" + arch
 }
 
+// isCleanSemver reports whether v is exactly major.minor.patch with all-numeric
+// components (an optional leading "v" is allowed). Rejects "dev", git hashes,
+// and "-dirty" suffixes so only real tagged releases ever self-update.
+func isCleanSemver(v string) bool {
+	v = strings.TrimPrefix(v, "v")
+	parts := strings.Split(v, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return false
+		}
+		for _, c := range p {
+			if c < '0' || c > '9' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // isNewerVersion reports whether candidate is strictly newer than current
 // using simple major.minor.patch semver comparison.
 func isNewerVersion(candidate, current string) bool {
@@ -65,10 +87,24 @@ func isNewerVersion(candidate, current string) bool {
 // All failures are logged and silently ignored — the node continues running on
 // the current version if anything goes wrong.
 func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
-	if !isNewerVersion(latestVersion, cfg.Version) {
+	// Only self-update a properly tagged release build. Local/dev builds report
+	// "dev" or a git hash like "5923414-dirty" — comparing those to a release
+	// version is meaningless and would trigger spurious updates. Build a release
+	// with a tag (e.g. v1.0.0) to opt into auto-update.
+	if !isCleanSemver(cfg.Version) {
 		return
 	}
-	log.Printf("[update] newer version available: %s (current: %s) — starting self-update", latestVersion, cfg.Version)
+	if !isCleanSemver(latestVersion) || !isNewerVersion(latestVersion, cfg.Version) {
+		return
+	}
+	// Normalise a relative releasesAPI (e.g. "/api/releases/latest") to absolute.
+	if strings.HasPrefix(releasesAPI, "/") {
+		releasesAPI = strings.TrimRight(cfg.APIURL, "/") + releasesAPI
+	}
+	if releasesAPI == "" {
+		return
+	}
+	log.Printf("[update] newer version available: %s (current: %s) - starting self-update", latestVersion, cfg.Version)
 
 	client := &http.Client{Timeout: 60 * time.Second}
 

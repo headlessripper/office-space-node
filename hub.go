@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -249,74 +248,109 @@ func (h *Hub) broadcastPeerLeft(deviceId string) {
 }
 
 // handleJSON routes a JSON message from a sender to the correct recipient(s).
+//
+// Mirrors the SwiftDrop relay protocol exactly:
+//   - The recipient field is "to_device_id" (NOT "target_device_id").
+//   - Forwarded messages are tagged with the sender's from_id / from_name.
+//   - The binary routing table (transfer_id -> receiver) is populated on
+//     transfer_response (the responder IS the receiver of the binary blocks),
+//     and removed on transfer_complete.
 func (h *Hub) handleJSON(sender *client, payload []byte) {
-	var envelope map[string]interface{}
-	if err := json.Unmarshal(payload, &envelope); err != nil {
+	var env map[string]interface{}
+	if err := json.Unmarshal(payload, &env); err != nil {
 		return
 	}
 
-	msgType, _ := envelope["type"].(string)
+	msgType, _ := env["type"].(string)
+	toId, _    := env["to_device_id"].(string)
+	tid, _     := env["transfer_id"].(string)
 
 	switch msgType {
 	case "pong":
 		// Keepalive reply — no routing needed.
 
 	case "transfer_request":
-		// Record transferId → target mapping so binary frames can be routed.
-		transferId, _ := envelope["transfer_id"].(string)
-		target, _ := envelope["target_device_id"].(string)
-		if transferId != "" && target != "" {
-			h.transfers[transferId] = target
-		}
-		// Forward to target device.
-		if target != "" {
-			if dest, ok := h.clients[target]; ok {
-				h.trySend(dest, payload)
-			}
+		// Forward the request to the receiver, tagging the sender.
+		if toId != "" {
+			h.forwardTo(sender, toId, env)
 		}
 
-	case "transfer_response", "transfer_complete":
-		// Route back to the initiator (whoever sent transfer_request).
-		transferId, _ := envelope["transfer_id"].(string)
-		if transferId != "" {
-			target := h.transfers[transferId]
-			if msgType == "transfer_complete" {
-				delete(h.transfers, transferId)
-			}
-			if target != "" {
-				if dest, ok := h.clients[target]; ok {
-					h.trySend(dest, payload)
-				}
-			}
+	case "transfer_response":
+		// The responder is the device that will RECEIVE the binary blocks.
+		// Record transfer_id -> receiver so binary frames route correctly.
+		status, _ := env["status"].(string)
+		if tid != "" && status == "ok" {
+			h.transfers[tid] = sender.deviceId
+		}
+		if toId != "" {
+			h.forwardTo(sender, toId, env)
+		}
+
+	case "transfer_complete":
+		if tid != "" {
+			delete(h.transfers, tid)
+		}
+		if toId != "" {
+			h.forwardTo(sender, toId, env)
 		}
 
 	default:
-		// Generic targeted message: if target_device_id is set, route to that device.
-		// Otherwise broadcast to all other devices.
-		if target, ok := envelope["target_device_id"].(string); ok && target != "" {
-			if dest, ok := h.clients[target]; ok {
-				h.trySend(dest, payload)
-			}
+		// All other message types (message, text, file, clipboard, receipt,
+		// typing, call_*, group_*): targeted if to_device_id is set, else
+		// broadcast to every other device in the org.
+		if toId != "" {
+			h.forwardTo(sender, toId, env)
 		} else {
-			for _, p := range h.clients {
-				if p.deviceId != sender.deviceId {
-					h.trySend(p, payload)
-				}
-			}
+			h.broadcastFrom(sender, env)
+		}
+	}
+}
+
+// forwardTo tags the envelope with the sender's identity and delivers it to a
+// single device (no-op if that device isn't connected to this node).
+func (h *Hub) forwardTo(sender *client, toId string, env map[string]interface{}) {
+	dest, ok := h.clients[toId]
+	if !ok {
+		return
+	}
+	env["from_id"] = sender.deviceId
+	if sender.name != "" {
+		env["from_name"] = sender.name
+	}
+	if b, err := json.Marshal(env); err == nil {
+		h.trySend(dest, b)
+	}
+}
+
+// broadcastFrom tags the envelope with the sender's identity and delivers it to
+// every connected device except the sender.
+func (h *Hub) broadcastFrom(sender *client, env map[string]interface{}) {
+	env["from_id"] = sender.deviceId
+	if sender.name != "" {
+		env["from_name"] = sender.name
+	}
+	b, err := json.Marshal(env)
+	if err != nil {
+		return
+	}
+	for _, p := range h.clients {
+		if p.deviceId != sender.deviceId {
+			h.trySend(p, b)
 		}
 	}
 }
 
 // handleBinary routes a binary frame using the transfer_id prefix.
-// Frame format: [36B transfer_id ASCII][2B block_id LE][4B data_len LE][data]
+// Frame format: [36B transfer_id ASCII][...payload...]. The whole frame
+// (prefix included) is forwarded unchanged to the receiver.
 func (h *Hub) handleBinary(sender *client, payload []byte) {
-	if len(payload) < transferIDLen+6 {
+	if len(payload) <= transferIDLen {
 		return
 	}
 	transferId := string(payload[:transferIDLen])
 	targetId, ok := h.transfers[transferId]
 	if !ok {
-		return // transfer unknown or already complete — drop
+		return // transfer_response not yet received, or transfer already complete
 	}
 	if dest, ok := h.clients[targetId]; ok {
 		h.trySend(dest, payload)
@@ -435,11 +469,9 @@ func (c *client) readPump() {
 			}
 
 		case websocket.BinaryMessage:
-			if len(payload) < transferIDLen+6 {
+			if len(payload) <= transferIDLen {
 				continue
 			}
-			// Validate block_id field exists (bytes 36-37).
-			_ = binary.LittleEndian.Uint16(payload[transferIDLen : transferIDLen+2])
 			msg := make([]byte, len(payload))
 			copy(msg, payload)
 			select {
