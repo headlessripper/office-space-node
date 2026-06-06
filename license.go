@@ -92,29 +92,62 @@ func resolveOnline(cfg *Config, nodeId string) (*LicenseInfo, error) {
 		"licenseMode": "online",
 	})
 
-	req, err := http.NewRequest(http.MethodPost, cfg.APIURL+"/api/nodes/register", bytes.NewReader(body))
-	if err != nil {
-		return nil, fmt.Errorf("building register request: %w", err)
+	// Registration is retried with back-off so a transient network blip or a
+	// serverless cold start doesn't kill startup. Auth/plan failures (401/403)
+	// are returned immediately — retrying those is pointless.
+	client := &http.Client{Timeout: 20 * time.Second}
+	backoffs := []time.Duration{0, 3 * time.Second, 6 * time.Second, 12 * time.Second}
+
+	var raw []byte
+	var statusCode int
+	var lastErr error
+
+	for attempt, wait := range backoffs {
+		if wait > 0 {
+			log.Printf("[license] register attempt %d failed, retrying in %s…", attempt, wait)
+			time.Sleep(wait)
+		}
+
+		req, err := http.NewRequest(http.MethodPost, cfg.APIURL+"/api/nodes/register", bytes.NewReader(body))
+		if err != nil {
+			return nil, fmt.Errorf("building register request: %w", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Org-Key", cfg.OrgKey)
+
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("calling /api/nodes/register: %w", err)
+			continue // network error — retry
+		}
+		raw, _ = io.ReadAll(resp.Body)
+		resp.Body.Close()
+		statusCode = resp.StatusCode
+
+		// Don't retry auth / plan rejections — they won't change.
+		if statusCode == http.StatusUnauthorized || statusCode == http.StatusForbidden {
+			break
+		}
+		// Success or a non-retryable client error — stop.
+		if statusCode == http.StatusOK || (statusCode >= 400 && statusCode < 500) {
+			lastErr = nil
+			break
+		}
+		// 5xx — server hiccup, retry.
+		lastErr = fmt.Errorf("registration failed (HTTP %d): %s", statusCode, raw)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Org-Key", cfg.OrgKey)
 
-	client := &http.Client{Timeout: 15 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("calling /api/nodes/register: %w", err)
+	if lastErr != nil {
+		return nil, lastErr
 	}
-	defer resp.Body.Close()
 
-	raw, _ := io.ReadAll(resp.Body)
-
-	if resp.StatusCode == http.StatusForbidden {
+	if statusCode == http.StatusForbidden {
 		var errResp struct{ Error string `json:"error"` }
 		_ = json.Unmarshal(raw, &errResp)
 		return nil, fmt.Errorf("registration denied (plan too low): %s", errResp.Error)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("registration failed (HTTP %d): %s", resp.StatusCode, raw)
+	if statusCode != http.StatusOK {
+		return nil, fmt.Errorf("registration failed (HTTP %d): %s", statusCode, raw)
 	}
 
 	var reg registerResponse
