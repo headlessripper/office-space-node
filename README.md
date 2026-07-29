@@ -1,6 +1,6 @@
 # Office Space Node
 
-A self-hosted WebSocket relay for **SwiftDrop**. Run it on a machine you control and your devices route their transfers, chat, and clipboard sync through it instead of the Zashiron cloud relay — keeping traffic inside your own infrastructure.
+A self-hosted WebSocket relay for **SwiftDrop**. Run it on a machine you control and your devices route their transfers, chat, and clipboard sync through it instead of the Zashiron cloud relay keeping traffic inside your own infrastructure.
 
 > **Plan requirement:** Office Space nodes require a **Business**, **Enterprise**, or **Enterprise Plus** plan. The node validates this against your organisation key on startup.
 
