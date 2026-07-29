@@ -108,7 +108,7 @@ All fields from `Config` are editable in v1:
 | Launch on Windows login, start hidden to tray | `internal/autostart` registers a per-user registry Run-key entry; Wails app starts with `StartHidden: true` |
 | Single instance | A named mutex (e.g. `Global\EnclaveGuard`) is checked at startup; if already held, the new process signals the running instance to show its popup, then exits |
 | Crash auto-restart | `recover()`-wrapped supervisor around the relay's run loop, capped at 5 restarts / 5 minutes (see Process lifecycle) |
-| EnclaveGuard self-update | Reuses the fixed `update.go` routine (binary-name-agnostic after the `extractBinary` fix), pointed at its own release channel/platform key |
+| EnclaveGuard self-update | Reuses the fixed `update.go` routine (binary-name-agnostic after the `extractBinary` fix). Uses a distinct platform key (`enclaveguard-windows-amd64` vs. the headless binary's `windows-amd64`) so the releases API can serve each binary its own artifact from the same `/api/releases/latest` response |
 | Desktop notifications | Windows toast notifications (`go-toast/toast`) on device connect/disconnect, license-expiring-soon, and crash-restart events |
 | Debug bundle export | Zip of redacted `config.json` (org/admin key masked) + last ~2000 log lines (ring buffer) + a status snapshot, written via the native Save File dialog |
 | Live log viewer | `log` output tee'd into the same ring buffer that feeds the debug bundle, polled/pushed into the Advanced view's log pane |
