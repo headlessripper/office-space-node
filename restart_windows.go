@@ -13,13 +13,13 @@ import (
 // way to replace the running binary.
 func doRestart(exe string) {
 	cmd := exec.Command(exe, os.Args[1:]...)
-	cmd.Stdin  = os.Stdin
+	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
-		log.Printf("[update] failed to start updated process: %v — continuing on current binary", err)
+		log.Printf("[update] failed to start updated process: %v - continuing on current binary", err)
 		return
 	}
-	log.Printf("[update] updated process started (PID %d) — exiting old process", cmd.Process.Pid)
+	log.Printf("[update] updated process started (PID %d) - exiting old process", cmd.Process.Pid)
 	os.Exit(0)
 }

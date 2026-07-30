@@ -1,4 +1,4 @@
-# Private key — NEVER commit
+# Private key - NEVER commit
 zlic_private.pem
 
 # Public key (safe to commit, but usually embedded in binary)
@@ -14,6 +14,11 @@ office-space-node.exe
 
 # Local manual staging folder (superseded by build.ps1 + release workflow)
 Office Space Node/
+
+# Node runtime state (written at runtime, not source)
+node-id
+config.json
+enclave-data/
 
 # IDE
 .idea/

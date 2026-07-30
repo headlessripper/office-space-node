@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# install-service.sh — install the Office Space Node as a systemd service (Linux).
+# install-service.sh - install the Office Space Node as a systemd service (Linux).
 #
 # Run from the extracted release folder with sudo:
 #   sudo ./install-service.sh
 #
 # It copies the binary + accessories to /opt/office-space-node, installs a
 # hardened systemd unit, and enables it. Configure /opt/office-space-node/.env
-# (copy from .env.example) BEFORE or AFTER — then `sudo systemctl restart office-space-node`.
+# (copy from .env.example) BEFORE or AFTER - then `sudo systemctl restart office-space-node`.
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -58,7 +58,7 @@ if [ -f "$DEST/.env" ]; then
   systemctl restart office-space-node
   echo "[install] service started. Logs: journalctl -fu office-space-node"
 else
-  echo "[install] service enabled but NOT started — create $DEST/.env first:"
+  echo "[install] service enabled but NOT started - create $DEST/.env first:"
   echo "          sudo cp $DEST/.env.example $DEST/.env && sudo nano $DEST/.env"
   echo "          sudo systemctl start office-space-node"
 fi

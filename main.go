@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -15,6 +17,15 @@ import (
 func main() {
 	log.SetFlags(log.Ldate | log.Ltime | log.Lmsgprefix)
 	log.SetPrefix("")
+
+	// Capture all log output into an in-memory ring buffer so the Enclave Node
+	// Space UI can show live logs and export debug bundles, while still writing
+	// to stderr as before.
+	logBuffer := newLogBuffer(2000)
+	log.SetOutput(io.MultiWriter(os.Stderr, logBuffer))
+
+	// Process-wide event bus. Must exist before the hub starts emitting.
+	nodeEvents = newEventBus()
 
 	cfg := parseConfig()
 
@@ -26,7 +37,7 @@ func main() {
 	log.Printf("[node] starting  mode=%s  nodeId=%s  port=%d  mgmt=%d",
 		cfg.Mode, nodeId, cfg.Port, cfg.MgmtPort)
 
-	// Resolve license — authenticates with Zashiron API or verifies local .zlic file.
+	// Resolve license - authenticates with Zashiron API or verifies local .zlic file.
 	lic, err := resolveLicense(cfg, nodeId)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "[node] license error:", err)
@@ -49,7 +60,7 @@ func main() {
 		relay = newBranchProxy(nodeId, lic, cfg)
 		log.Printf("[node] branch proxy → %s", cfg.PrimaryURL)
 	default:
-		log.Fatalf("[node] unknown mode %q — must be primary or branch", cfg.Mode)
+		log.Fatalf("[node] unknown mode %q - must be primary or branch", cfg.Mode)
 	}
 
 	// HTTP mux: WebSocket endpoint + admin kick.
@@ -74,6 +85,39 @@ func main() {
 	defer cancel()
 
 	startTime := time.Now()
+
+	// Live metrics sampler (CPU / memory / device count) for the web UI charts.
+	metrics := newMetricsCollector(relay, 180)
+	go metrics.run(ctx, 2*time.Second)
+
+	// Workflow orchestration engine: persisted services + workflows, executed on
+	// manual / event / schedule / webhook triggers. Data lives beside the binary.
+	dataDir := filepath.Join(filepath.Dir(cfg.ConfigFile), "enclave-data")
+	store := newWorkflowStore(dataDir)
+	engine := newWorkflowEngine(store)
+	engine.Start(ctx, nodeEvents)
+
+	// Mount the rich Enclave Node Space API on the management server.
+	registerAPI(mgmtMux, &apiDeps{
+		cfg:       cfg,
+		nodeId:    nodeId,
+		lic:       lic,
+		relay:     relay,
+		startTime: startTime,
+		logs:      logBuffer,
+		metrics:   metrics,
+		store:     store,
+		engine:    engine,
+		restart: func() {
+			exe, err := os.Executable()
+			if err != nil {
+				log.Printf("[control] restart failed - cannot resolve executable: %v", err)
+				return
+			}
+			log.Printf("[control] restart requested via Enclave Node Space - re-executing")
+			doRestart(exe)
+		},
+	})
 	go runHeartbeat(ctx, cfg, nodeId, startTime, func() {
 		log.Printf("[node] heartbeat triggered shutdown")
 		cancel()
@@ -100,9 +144,9 @@ func main() {
 
 	select {
 	case sig := <-sigCh:
-		log.Printf("[node] received %v — shutting down", sig)
+		log.Printf("[node] received %v - shutting down", sig)
 	case <-ctx.Done():
-		log.Printf("[node] context cancelled — shutting down")
+		log.Printf("[node] context cancelled - shutting down")
 	}
 
 	// Graceful drain: give in-flight transfers up to 30 s to complete.

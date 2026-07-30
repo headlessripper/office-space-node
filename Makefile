@@ -1,4 +1,4 @@
-# ── Office Space Node — Build & Distribution Makefile ────────────────────────
+# ── Office Space Node - Build & Distribution Makefile ────────────────────────
 #
 # Usage (from Git Bash or any make-compatible shell):
 #   make              → build for current platform
@@ -81,7 +81,7 @@ package: dist
 	@cd $(ARCH) && rm -f SHA256SUMS.txt && shasum -a 256 * > SHA256SUMS.txt 2>/dev/null || \
 	   (cd $(ARCH) && sha256sum * > SHA256SUMS.txt)
 	@echo ""
-	@echo "Release $(VERSION) ready in $(ARCH)/ — upload every file to the GitHub release:"
+	@echo "Release $(VERSION) ready in $(ARCH)/ - upload every file to the GitHub release:"
 	@ls -lh $(ARCH)/
 
 # Internal helper: assemble + compress one platform archive.

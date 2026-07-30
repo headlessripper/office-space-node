@@ -9,7 +9,7 @@ import (
 
 // setupManagement registers all management endpoints on mux.
 // The management server runs on a separate port (default 47826) and is intended
-// for internal monitoring — it should NOT be exposed to the public internet.
+// for internal monitoring - it should NOT be exposed to the public internet.
 func setupManagement(mux *http.ServeMux, relay Relay, nodeId string, cfg *Config) {
 	startTime := time.Now()
 

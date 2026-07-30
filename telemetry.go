@@ -12,11 +12,11 @@ import (
 const telemetryInterval = 60 * time.Second
 
 // runTelemetry pushes live stats to POST /api/nodes/telemetry every 60 seconds.
-// Failures are logged and silently skipped — telemetry is non-fatal.
+// Failures are logged and silently skipped - telemetry is non-fatal.
 // In air-gapped mode the call is skipped entirely (no Zashiron API reachable).
 func runTelemetry(ctx context.Context, cfg *Config, nodeId string, relay Relay, startTime time.Time) {
 	if cfg.LicenseFile != "" {
-		return // air-gapped — no telemetry push
+		return // air-gapped - no telemetry push
 	}
 
 	ticker := time.NewTicker(telemetryInterval)
@@ -52,7 +52,7 @@ func pushTelemetry(cfg *Config, nodeId string, relay Relay, startTime time.Time)
 	// budget. Telemetry is non-critical, so we'd rather wait than spam failures.
 	client := &http.Client{Timeout: 30 * time.Second}
 
-	// Best-effort with one retry — rides out transient network blips (a flaky
+	// Best-effort with one retry - rides out transient network blips (a flaky
 	// Wi-Fi moment or a Vercel cold start) so a single hiccup doesn't log an
 	// error. Telemetry runs every 60 s regardless, so this never blocks relaying.
 	var lastErr error

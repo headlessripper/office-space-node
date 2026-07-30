@@ -1,0 +1,20 @@
+node_modules
+dist
+dist-ssr
+*.tsbuildinfo
+dist-desktop
+dist-win
+release
+release2
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+
+# Bundled node relay binary (build artifact copied from ../dist/bin)
+electron/resources/office-space-node.exe
+
+# Generated icon (produced from build/icon.png during packaging)
+build/icon.ico

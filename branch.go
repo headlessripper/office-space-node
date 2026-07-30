@@ -15,7 +15,7 @@ import (
 // BranchProxy implements Relay for branch mode.
 //
 // Each device that connects to the branch node gets a dedicated upstream WebSocket
-// connection to the primary node. The branch is completely transparent — the primary
+// connection to the primary node. The branch is completely transparent - the primary
 // sees the real device_id, platform, and name and handles all routing logic.
 // This means no branch-specific changes are needed on the primary or in the app.
 type BranchProxy struct {
@@ -75,8 +75,8 @@ func (b *BranchProxy) Kick(deviceId string) bool {
 func (b *BranchProxy) ServeWS(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	deviceId := q.Get("device_id")
-	platform  := q.Get("platform")
-	name      := q.Get("name")
+	platform := q.Get("platform")
+	name := q.Get("name")
 
 	if deviceId == "" {
 		http.Error(w, "device_id required", http.StatusBadRequest)
@@ -162,7 +162,7 @@ func proxyFrames(deviceId, direction string, src, dst *websocket.Conn) {
 		if err := dst.WriteMessage(msgType, payload); err != nil {
 			return
 		}
-		_ = direction // used for debugging context — remove if unwanted
+		_ = direction // used for debugging context - remove if unwanted
 	}
 }
 

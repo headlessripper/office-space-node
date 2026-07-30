@@ -11,19 +11,19 @@
 ## Global Constraints
 
 - Windows only for v1 (spec §Non-goals). Every new native package uses a `//go:build windows` tag; nothing in this plan targets macOS/Linux.
-- The headless `office-space-node` binary's runtime behavior must not change — this plan moves its code, it does not rewrite it (spec §Architecture).
+- The headless `office-space-node` binary's runtime behavior must not change - this plan moves its code, it does not rewrite it (spec §Architecture).
 - Config changes apply on an explicit Restart action, never automatically (spec §Config & settings storage).
-- `config.json` is stored in plaintext under the per-user `%APPDATA%\EnclaveGuard\` directory — same posture as today's `.env` (spec §Non-goals, §Config & settings storage).
+- `config.json` is stored in plaintext under the per-user `%APPDATA%\EnclaveGuard\` directory - same posture as today's `.env` (spec §Non-goals, §Config & settings storage).
 - Crash-restart caps at 5 restarts / 5-minute rolling window, then stops and surfaces a persistent error (spec §Process lifecycle).
 - EnclaveGuard's self-update uses platform key `enclaveguard-windows-amd64`, distinct from the headless binary's `windows-amd64` (spec §Utility features → implementation mapping).
-- Module path is `github.com/zashiron/office-space-node` (from `go.mod`) — do not change it.
+- Module path is `github.com/zashiron/office-space-node` (from `go.mod`) - do not change it.
 - New Go dependencies confirmed to resolve and build in this environment: `github.com/energye/systray`, `github.com/go-toast/toast`, `github.com/Microsoft/go-winio`, `golang.org/x/sys/windows/registry`. Wails CLI v2.13.0 is installed at `%GOPATH%\bin\wails.exe`; `wails doctor` reports this machine ready (WebView2, Node v24, npm v11 all present).
 
 ---
 
-## Phase 1 — Refactor into `internal/node` (mechanical) + `Manager`
+## Phase 1 - Refactor into `internal/node` (mechanical) + `Manager`
 
-Tasks 1–5 are **pure package moves**: file content is unchanged except the `package` line (and the two small fixes called out in the spec). There is no new behavior to drive with a red/green test cycle, so each of these tasks substitutes "move, fix package line, `go build ./...` succeeds" for the TDD steps — this is intentional, not a shortcut around the rule (TDD applies to new/changed behavior; a package-line rename has none). Tasks 6 onward introduce genuinely new logic (`Manager`) and follow full TDD.
+Tasks 1-5 are **pure package moves**: file content is unchanged except the `package` line (and the two small fixes called out in the spec). There is no new behavior to drive with a red/green test cycle, so each of these tasks substitutes "move, fix package line, `go build ./...` succeeds" for the TDD steps - this is intentional, not a shortcut around the rule (TDD applies to new/changed behavior; a package-line rename has none). Tasks 6 onward introduce genuinely new logic (`Manager`) and follow full TDD.
 
 ### Task 1: Move `config.go` into `internal/node`, add `PlatformKeyOverride`
 
@@ -41,7 +41,7 @@ mkdir -p internal/node
 git mv config.go internal/node/config.go
 ```
 
-- [ ] **Step 2:** Edit `internal/node/config.go` — change the package line, rename `parseConfig` to `ParseConfigFlags`, add the new field:
+- [ ] **Step 2:** Edit `internal/node/config.go` - change the package line, rename `parseConfig` to `ParseConfigFlags`, add the new field:
 
 ```go
 package node
@@ -68,7 +68,7 @@ type Config struct {
 	NodeIDFile  string
 	Version     string
 	// PlatformKeyOverride, when set, is used instead of the runtime
-	// GOOS-GOARCH pair to pick a release asset during self-update — lets a
+	// GOOS-GOARCH pair to pick a release asset during self-update - lets a
 	// second binary built from this same package (EnclaveGuard) receive its
 	// own artifact instead of the headless binary's.
 	PlatformKeyOverride string
@@ -120,7 +120,7 @@ func envInt(key string, fallback int) int {
 }
 ```
 
-- [ ] **Step 3:** Verify the package at least parses (it won't build standalone yet — other files it depends on haven't moved). Run:
+- [ ] **Step 3:** Verify the package at least parses (it won't build standalone yet - other files it depends on haven't moved). Run:
 
 ```bash
 gofmt -l internal/node/config.go
@@ -142,7 +142,7 @@ git commit -m "refactor: move config.go into internal/node, add PlatformKeyOverr
 - Delete (Task 10): root equivalents
 
 **Interfaces:**
-- Produces: `node.LicenseInfo`, `node.LicenseMode`/`LicenseModeOnline`/`LicenseModeAirgapped`, `node.resolveLicenseFunc` (new package var, unexported — see Step 2), `node.loadOrCreateNodeID`, `node.runHeartbeat`, `node.runTelemetry`, `node.deregisterNode`, `node.getCPUPercent`, `node.getMemMB` (all unexported, used only within `internal/node`)
+- Produces: `node.LicenseInfo`, `node.LicenseMode`/`LicenseModeOnline`/`LicenseModeAirgapped`, `node.resolveLicenseFunc` (new package var, unexported - see Step 2), `node.loadOrCreateNodeID`, `node.runHeartbeat`, `node.runTelemetry`, `node.deregisterNode`, `node.getCPUPercent`, `node.getMemMB` (all unexported, used only within `internal/node`)
 
 - [ ] **Step 1:** Move the files:
 
@@ -197,7 +197,7 @@ git mv branch.go internal/node/branch.go
 git mv management.go internal/node/management.go
 ```
 
-- [ ] **Step 2:** In all three files, change only the package line: `package main` → `package node`. No other edits — `hub.go` and `branch.go` reference each other's unexported symbols (`hubSnapshot`, `writeWait`, `maxMessageSize`, `upgrader`), which stay valid since they're now in the same package together.
+- [ ] **Step 2:** In all three files, change only the package line: `package main` → `package node`. No other edits - `hub.go` and `branch.go` reference each other's unexported symbols (`hubSnapshot`, `writeWait`, `maxMessageSize`, `upgrader`), which stay valid since they're now in the same package together.
 
 - [ ] **Step 3:** Verify:
 
@@ -216,7 +216,7 @@ git commit -m "refactor: move hub/branch/management into internal/node"
 
 ### Task 4: Move `update.go` into `internal/node`, fix `extractBinary` and add `platformKey`
 
-This is the one "mechanical move" task with real behavior changes — both are called out explicitly in the spec.
+This is the one "mechanical move" task with real behavior changes - both are called out explicitly in the spec.
 
 **Files:**
 - Create: `internal/node/update.go` (moved from `update.go`)
@@ -252,7 +252,7 @@ func currentPlatformKey() string {
 With:
 ```go
 // platformKey returns the release platform key for this build. If override
-// is non-empty (set via Config.PlatformKeyOverride — used by EnclaveGuard so
+// is non-empty (set via Config.PlatformKeyOverride - used by EnclaveGuard so
 // it receives its own release artifact instead of the headless binary's) it
 // wins; otherwise it's derived from the runtime GOOS-GOARCH pair (e.g.
 // "linux-amd64", "darwin-arm64", "windows-amd64").
@@ -275,12 +275,12 @@ func platformKey(override string) string {
 	platformKeyStr := platformKey(cfg.PlatformKeyOverride)
 	plat, ok := rel.Platforms[platformKeyStr]
 	if !ok {
-		log.Printf("[update] no release asset found for platform %q — skipping update", platformKeyStr)
+		log.Printf("[update] no release asset found for platform %q - skipping update", platformKeyStr)
 		return
 	}
 ```
 
-(This replaces the existing `platformKey := currentPlatformKey()` / `plat, ok := rel.Platforms[platformKey]` lines — same logic, new source of the key.)
+(This replaces the existing `platformKey := currentPlatformKey()` / `plat, ok := rel.Platforms[platformKey]` lines - same logic, new source of the key.)
 
 - [ ] **Step 4:** Replace `extractBinary` so it derives the expected binary name from the running executable's own filename instead of hardcoding `"office-space-node"`:
 
@@ -308,7 +308,7 @@ func extractBinary(archivePath, exe string) (string, error) {
 	}
 
 	// exe is the path of the currently-running executable (e.g.
-	// "...\office-space-node.exe" or "...\EnclaveGuard.exe") — the archive
+	// "...\office-space-node.exe" or "...\EnclaveGuard.exe") - the archive
 	// is expected to bundle a binary with that same base name, so this
 	// works unmodified for any binary built from this package.
 	binName := filepath.Base(exe)
@@ -362,19 +362,19 @@ git add internal/node/restart_windows.go internal/node/restart_unix.go
 git commit -m "refactor: move restart_windows/restart_unix into internal/node"
 ```
 
-### Task 6: `node.Manager` — core Start/Stop/Restart/Status lifecycle
+### Task 6: `node.Manager` - core Start/Stop/Restart/Status lifecycle
 
-This is the first genuinely new code in the plan — full TDD.
+This is the first genuinely new code in the plan - full TDD.
 
 **Files:**
 - Create: `internal/node/manager.go`
 - Test: `internal/node/manager_test.go`
 
 **Interfaces:**
-- Consumes: `Config`, `Relay`, `ConnectionInfo`, `LicenseInfo`, `loadOrCreateNodeID`, `resolveLicenseFunc`, `newHub`, `newBranchProxy`, `makeKickHandler`, `setupManagement`, `runHeartbeat`, `runTelemetry` (all from Tasks 1–3, same package)
+- Consumes: `Config`, `Relay`, `ConnectionInfo`, `LicenseInfo`, `loadOrCreateNodeID`, `resolveLicenseFunc`, `newHub`, `newBranchProxy`, `makeKickHandler`, `setupManagement`, `runHeartbeat`, `runTelemetry` (all from Tasks 1-3, same package)
 - Produces: `NewManager() *Manager`, `(*Manager).Start(cfg Config) error`, `(*Manager).Stop() error`, `(*Manager).Restart(cfg Config) error`, `(*Manager).Status() StatusSnapshot`, `(*Manager).Connections() []ConnectionInfo`, `(*Manager).Kick(deviceId string) bool`, `type StatusSnapshot struct{...}`
 
-- [ ] **Step 1: Write the failing test** — `internal/node/manager_test.go`:
+- [ ] **Step 1: Write the failing test** - `internal/node/manager_test.go`:
 
 ```go
 package node
@@ -394,7 +394,7 @@ func TestManagerStartStopRestartLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	cfg := Config{
 		Mode:       "primary",
-		Port:       0, // OS-assigned — avoids port collisions between test runs
+		Port:       0, // OS-assigned - avoids port collisions between test runs
 		MgmtPort:   0,
 		NodeIDFile: filepath.Join(dir, "node-id"),
 		APIURL:     "https://example.invalid", // heartbeat/telemetry are best-effort and fail silently
@@ -452,9 +452,9 @@ func TestManagerStartFailsOnLicenseError(t *testing.T) {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/node/... -run TestManager -v`
-Expected: FAIL — `Manager`, `NewManager`, `errLicenseDenied` undefined (they don't exist yet).
+Expected: FAIL - `Manager`, `NewManager`, `errLicenseDenied` undefined (they don't exist yet).
 
-- [ ] **Step 3: Write minimal implementation** — `internal/node/manager.go`:
+- [ ] **Step 3: Write minimal implementation** - `internal/node/manager.go`:
 
 ```go
 package node
@@ -490,8 +490,8 @@ type StatusSnapshot struct {
 }
 
 // Manager owns the full lifecycle of one relay instance (WS server, mgmt
-// server, heartbeat/telemetry loops) so a long-lived host process — the
-// EnclaveGuard GUI, or the headless binary's main() — can Start/Stop/Restart
+// server, heartbeat/telemetry loops) so a long-lived host process - the
+// EnclaveGuard GUI, or the headless binary's main() - can Start/Stop/Restart
 // it without re-executing. Start/Stop/Restart are not designed to be called
 // concurrently from more than one goroutine; callers (the GUI's single
 // "apply" button, or main()'s single signal-handling goroutine) already
@@ -509,11 +509,11 @@ type Manager struct {
 	running    bool
 	lastErr    string
 
-	restartTimes []time.Time // crash-restart cap bookkeeping — see Task 7
+	restartTimes []time.Time // crash-restart cap bookkeeping - see Task 7
 
 	// OnEvent, if set, is called for lifecycle/notification-worthy events
 	// (device connect/disconnect, crash/restart, update state, license
-	// expiry). nil is safe — it's a no-op. Set by EnclaveGuard; left nil by
+	// expiry). nil is safe - it's a no-op. Set by EnclaveGuard; left nil by
 	// the headless binary, which already logs everything via log.Printf.
 	OnEvent func(kind, message string)
 }
@@ -551,7 +551,7 @@ func (m *Manager) Start(cfg Config) error {
 		}
 		relay = newBranchProxy(nodeId, lic, &cfg)
 	default:
-		return fmt.Errorf("unknown mode %q — must be primary or branch", cfg.Mode)
+		return fmt.Errorf("unknown mode %q - must be primary or branch", cfg.Mode)
 	}
 
 	wsMux := http.NewServeMux()
@@ -680,7 +680,7 @@ func (m *Manager) fireEvent(kind, message string) {
 }
 ```
 
-`runSupervised`, `watchConnections`, and `watchLicenseExpiry` are referenced above but implemented in Task 7 and Task 8 — add temporary stubs now so this compiles, then replace them there:
+`runSupervised`, `watchConnections`, and `watchLicenseExpiry` are referenced above but implemented in Task 7 and Task 8 - add temporary stubs now so this compiles, then replace them there:
 
 ```go
 // --- temporary stubs, replaced in Task 7 (runSupervised) and Task 8 (watchConnections, watchLicenseExpiry) ---
@@ -703,7 +703,7 @@ git add internal/node/manager.go internal/node/manager_test.go
 git commit -m "feat: add node.Manager with Start/Stop/Restart/Status lifecycle"
 ```
 
-### Task 7: Crash-restart cap — `recordRestart` + `runSupervised`
+### Task 7: Crash-restart cap - `recordRestart` + `runSupervised`
 
 Replaces the Task 6 stub for `runSupervised` with the real recover()-wrapped, capped-restart supervisor. The cap bookkeeping is extracted into a pure function so it's fully unit-testable independent of goroutines/timing.
 
@@ -715,7 +715,7 @@ Replaces the Task 6 stub for `runSupervised` with the real recover()-wrapped, ca
 - Consumes: `Manager.restartTimes`, `Manager.fireEvent` (Task 6)
 - Produces: `recordRestart(times []time.Time, now time.Time) (kept []time.Time, tooMany bool)`, real `(*Manager).runSupervised(fn func(), onGiveUp func(string))`, constants `crashRestartLimit`, `crashRestartWindow`
 
-- [ ] **Step 1: Write the failing test** — append to `internal/node/manager_test.go`:
+- [ ] **Step 1: Write the failing test** - append to `internal/node/manager_test.go`:
 
 ```go
 func TestRecordRestart_DropsOldEntriesOutsideWindow(t *testing.T) {
@@ -757,7 +757,7 @@ func TestRunSupervised_RestartsAfterPanicUpToLimit(t *testing.T) {
 	}, func(reason string) { gaveUp = true })
 
 	if gaveUp {
-		t.Fatal("should not have given up — panics stayed within the limit")
+		t.Fatal("should not have given up - panics stayed within the limit")
 	}
 	if calls != crashRestartLimit+1 {
 		t.Fatalf("expected %d calls, got %d", crashRestartLimit+1, calls)
@@ -790,9 +790,9 @@ func TestRunSupervised_GivesUpAfterExceedingLimit(t *testing.T) {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/node/... -run "TestRecordRestart|TestRunSupervised" -v`
-Expected: FAIL — `recordRestart` undefined, and the stub `runSupervised` (which just calls `fn()` once) makes the restart-count assertions fail.
+Expected: FAIL - `recordRestart` undefined, and the stub `runSupervised` (which just calls `fn()` once) makes the restart-count assertions fail.
 
-- [ ] **Step 3: Write minimal implementation** — in `internal/node/manager.go`, delete the temporary `runSupervised` stub from Task 6 and replace it with:
+- [ ] **Step 3: Write minimal implementation** - in `internal/node/manager.go`, delete the temporary `runSupervised` stub from Task 6 and replace it with:
 
 ```go
 const (
@@ -839,7 +839,7 @@ func (m *Manager) runSupervised(fn func(), onGiveUp func(reason string)) {
 		var tooMany bool
 		m.restartTimes, tooMany = recordRestart(m.restartTimes, time.Now())
 		if tooMany {
-			m.lastErr = "relay crashed repeatedly — auto-restart stopped"
+			m.lastErr = "relay crashed repeatedly - auto-restart stopped"
 			m.running = false
 		}
 		m.mu.Unlock()
@@ -877,7 +877,7 @@ Replaces the Task 6 stubs for `watchConnections` and `watchLicenseExpiry`.
 - Consumes: `Manager.Connections()`, `Manager.fireEvent` (Task 6), `LicenseInfo.ExpiresAt`/`Mode` (Task 2)
 - Produces: real `(*Manager).watchConnections(ctx)`, real `(*Manager).watchLicenseExpiry(ctx, lic)`, `diffConnections(prev, cur map[string]bool) (joined, left []string)` (pure helper, tested)
 
-- [ ] **Step 1: Write the failing test** — append to `internal/node/manager_test.go`:
+- [ ] **Step 1: Write the failing test** - append to `internal/node/manager_test.go`:
 
 ```go
 func TestDiffConnections(t *testing.T) {
@@ -906,14 +906,14 @@ func TestDiffConnections_NilPrevReportsNothing(t *testing.T) {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/node/... -run TestDiffConnections -v`
-Expected: FAIL — `diffConnections` undefined.
+Expected: FAIL - `diffConnections` undefined.
 
-- [ ] **Step 3: Write minimal implementation** — in `internal/node/manager.go`, delete the two Task 6 stubs and replace with:
+- [ ] **Step 3: Write minimal implementation** - in `internal/node/manager.go`, delete the two Task 6 stubs and replace with:
 
 ```go
 // diffConnections reports which device IDs are newly present in cur but
 // absent from prev (joined) and vice versa (left). A nil prev (first
-// observation) reports no changes — there's nothing to compare against yet.
+// observation) reports no changes - there's nothing to compare against yet.
 func diffConnections(prev, cur map[string]bool) (joined, left []string) {
 	if prev == nil {
 		return nil, nil
@@ -933,7 +933,7 @@ func diffConnections(prev, cur map[string]bool) (joined, left []string) {
 
 // watchConnections polls Connections() every 2s and fires device_connected /
 // device_disconnected events on change. Polling (rather than hooking into
-// Hub directly) keeps hub.go untouched — it's a pure move per Task 3.
+// Hub directly) keeps hub.go untouched - it's a pure move per Task 3.
 func (m *Manager) watchConnections(ctx context.Context) {
 	var prev map[string]bool
 	ticker := time.NewTicker(2 * time.Second)
@@ -994,12 +994,12 @@ func (m *Manager) watchLicenseExpiry(ctx context.Context, lic *LicenseInfo) {
 }
 ```
 
-Also update the two call sites in `Start()` (Task 6) from the stub signatures — they already match (`m.watchConnections(ctx)`, `m.watchLicenseExpiry(ctx, lic)`), so no change needed there.
+Also update the two call sites in `Start()` (Task 6) from the stub signatures - they already match (`m.watchConnections(ctx)`, `m.watchLicenseExpiry(ctx, lic)`), so no change needed there.
 
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `go test ./internal/node/... -v`
-Expected: PASS — every test added in Tasks 6, 7, and 8.
+Expected: PASS - every test added in Tasks 6, 7, and 8.
 
 - [ ] **Step 5: Commit**
 
@@ -1018,7 +1018,7 @@ git commit -m "feat: fire device connect/disconnect and license-expiry events"
 - Consumes: `callHeartbeat`, `isCleanSemver`, `isNewerVersion`, `checkAndUpdate` (Task 2/4, same package)
 - Produces: `type UpdateCheckResult struct{...}`, `(*Manager).CheckForUpdate() (UpdateCheckResult, error)`
 
-- [ ] **Step 1: Write the failing test** — append to `internal/node/manager_test.go`:
+- [ ] **Step 1: Write the failing test** - append to `internal/node/manager_test.go`:
 
 ```go
 func TestCheckForUpdate_RequiresRelayStartedAtLeastOnce(t *testing.T) {
@@ -1054,9 +1054,9 @@ func TestCheckForUpdate_RejectsAirgapped(t *testing.T) {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/node/... -run TestCheckForUpdate -v`
-Expected: FAIL — `CheckForUpdate` undefined.
+Expected: FAIL - `CheckForUpdate` undefined.
 
-- [ ] **Step 3: Write minimal implementation** — append to `internal/node/manager.go`:
+- [ ] **Step 3: Write minimal implementation** - append to `internal/node/manager.go`:
 
 ```go
 // UpdateCheckResult is what a UI shows after a manual "Check for updates".
@@ -1069,7 +1069,7 @@ type UpdateCheckResult struct {
 // CheckForUpdate calls the heartbeat endpoint once to learn the latest
 // version and, if newer, downloads/verifies/swaps the running binary (see
 // update.go). Requires Start to have been called at least once (so a
-// nodeId and cfg are available) — the button that calls this is disabled
+// nodeId and cfg are available) - the button that calls this is disabled
 // in the UI until then.
 func (m *Manager) CheckForUpdate() (UpdateCheckResult, error) {
 	m.mu.Lock()
@@ -1104,7 +1104,7 @@ func (m *Manager) CheckForUpdate() (UpdateCheckResult, error) {
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `go test ./internal/node/... -v`
-Expected: PASS — the full `internal/node` test suite (Tasks 6–9).
+Expected: PASS - the full `internal/node` test suite (Tasks 6-9).
 
 - [ ] **Step 5: Commit**
 
@@ -1117,7 +1117,7 @@ git commit -m "feat: add Manager.CheckForUpdate for manual update checks"
 
 **Files:**
 - Create: `cmd/office-space-node/main.go`
-- Delete: root `main.go` (the original; everything else was already moved in Tasks 1–5)
+- Delete: root `main.go` (the original; everything else was already moved in Tasks 1-5)
 
 **Interfaces:**
 - Consumes: `node.ParseConfigFlags`, `node.NewManager`, `node.Manager.Start/Stop/Status`, `node.Version`
@@ -1161,14 +1161,14 @@ func main() {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 	sig := <-sigCh
-	log.Printf("[node] received %v — shutting down", sig)
+	log.Printf("[node] received %v - shutting down", sig)
 
 	_ = mgr.Stop()
 	log.Printf("[node] shutdown complete")
 }
 ```
 
-Note: the original `main.go` also called `deregisterNode` on shutdown (best-effort, skipped in air-gapped mode) directly. That call is intentionally **not** reproduced here as a top-level call — folding it into `Manager.Stop()` itself is a small, deliberate deviation from "pure move" because deregistration is part of the relay's shutdown, not the CLI's. Do this in this same step: in `internal/node/manager.go`, `Stop()` gains one line before `m.running = false`:
+Note: the original `main.go` also called `deregisterNode` on shutdown (best-effort, skipped in air-gapped mode) directly. That call is intentionally **not** reproduced here as a top-level call - folding it into `Manager.Stop()` itself is a small, deliberate deviation from "pure move" because deregistration is part of the relay's shutdown, not the CLI's. Do this in this same step: in `internal/node/manager.go`, `Stop()` gains one line before `m.running = false`:
 
 ```go
 	if m.cfg.LicenseFile == "" {
@@ -1176,9 +1176,9 @@ Note: the original `main.go` also called `deregisterNode` on shutdown (best-effo
 	}
 ```
 
-Add it right after the two `Shutdown` calls and before `m.running = false`. This preserves the original behavior exactly (best-effort deregister, skipped in air-gapped mode) while keeping it inside `Manager` so EnclaveGuard's Stop button also deregisters correctly — it would otherwise be silently lost.
+Add it right after the two `Shutdown` calls and before `m.running = false`. This preserves the original behavior exactly (best-effort deregister, skipped in air-gapped mode) while keeping it inside `Manager` so EnclaveGuard's Stop button also deregisters correctly - it would otherwise be silently lost.
 
-- [ ] **Step 2:** Delete the old root `main.go` and update `go.mod` module references (none needed — same module, just fewer root files):
+- [ ] **Step 2:** Delete the old root `main.go` and update `go.mod` module references (none needed - same module, just fewer root files):
 
 ```bash
 git rm main.go
@@ -1200,7 +1200,7 @@ Expected: `go build ./...` succeeds with no errors; `--version` prints `office-s
 go test ./...
 ```
 
-Expected: PASS (all tests from Tasks 6–9, no other packages have tests yet).
+Expected: PASS (all tests from Tasks 6-9, no other packages have tests yet).
 
 - [ ] **Step 5: Commit**
 
@@ -1235,7 +1235,7 @@ $(DIST)/$(BINARY)-windows-amd64.exe:
 	@echo "  ✓ $@"
 ```
 
-(Apply the same `./cmd/office-space-node` change to the four other `$(DIST)/$(BINARY)-...` rules — linux-amd64, linux-arm64, darwin-amd64, darwin-arm64 — leaving everything else in each rule unchanged.)
+(Apply the same `./cmd/office-space-node` change to the four other `$(DIST)/$(BINARY)-...` rules - linux-amd64, linux-arm64, darwin-amd64, darwin-arm64 - leaving everything else in each rule unchanged.)
 
 - [ ] **Step 2:** In `build.ps1`, update `$LdFlags` and the `go build` line inside `Build-Dist`:
 
@@ -1284,9 +1284,9 @@ git commit -m "build: point office-space-node build scripts at cmd/office-space-
 
 ---
 
-## Phase 2 — Settings store + `.env` import
+## Phase 2 - Settings store + `.env` import
 
-### Task 12: `internal/settings` — JSON config store
+### Task 12: `internal/settings` - JSON config store
 
 **Files:**
 - Create: `internal/settings/store.go`
@@ -1296,7 +1296,7 @@ git commit -m "build: point office-space-node build scripts at cmd/office-space-
 - Consumes: `node.Config` (Task 1)
 - Produces: `settings.Dir() (string, error)`, `settings.Path() (string, error)`, `settings.Load() (node.Config, error)`, `settings.Save(node.Config) error`, `settings.Redacted(node.Config) node.Config`
 
-- [ ] **Step 1: Write the failing test** — `internal/settings/store_test.go`:
+- [ ] **Step 1: Write the failing test** - `internal/settings/store_test.go`:
 
 ```go
 package settings
@@ -1354,9 +1354,9 @@ func TestLoadMissingFileReturnsError(t *testing.T) {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/settings/... -v`
-Expected: FAIL — package `internal/settings` doesn't exist yet.
+Expected: FAIL - package `internal/settings` doesn't exist yet.
 
-- [ ] **Step 3: Write minimal implementation** — `internal/settings/store.go`:
+- [ ] **Step 3: Write minimal implementation** - `internal/settings/store.go`:
 
 ```go
 package settings
@@ -1389,7 +1389,7 @@ func Path() (string, error) {
 }
 
 // Load reads config.json. Returns an error (wrapping os.ErrNotExist) if it
-// doesn't exist yet — callers use this to detect first run.
+// doesn't exist yet - callers use this to detect first run.
 func Load() (node.Config, error) {
 	var cfg node.Config
 	path, err := Path()
@@ -1407,7 +1407,7 @@ func Load() (node.Config, error) {
 }
 
 // Save writes cfg to config.json, creating the directory if needed.
-// Permissions are 0600 — same posture as the headless binary's node-id file.
+// Permissions are 0600 - same posture as the headless binary's node-id file.
 func Save(cfg node.Config) error {
 	dir, err := Dir()
 	if err != nil {
@@ -1466,7 +1466,7 @@ git commit -m "feat: add EnclaveGuard's JSON settings store"
 - Consumes: `node.Config` (Task 1)
 - Produces: `settings.ParseEnvFile(path string, base node.Config) (node.Config, error)`
 
-- [ ] **Step 1: Write the failing test** — `internal/settings/envimport_test.go`:
+- [ ] **Step 1: Write the failing test** - `internal/settings/envimport_test.go`:
 
 ```go
 package settings
@@ -1515,9 +1515,9 @@ func TestParseEnvFile_MissingFile(t *testing.T) {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/settings/... -run TestParseEnvFile -v`
-Expected: FAIL — `ParseEnvFile` undefined.
+Expected: FAIL - `ParseEnvFile` undefined.
 
-- [ ] **Step 3: Write minimal implementation** — `internal/settings/envimport.go`:
+- [ ] **Step 3: Write minimal implementation** - `internal/settings/envimport.go`:
 
 ```go
 package settings
@@ -1601,9 +1601,9 @@ git commit -m "feat: import existing .env files into EnclaveGuard's settings sto
 
 ---
 
-## Phase 3 — Utility packages
+## Phase 3 - Utility packages
 
-### Task 14: `internal/logring` — ring buffer for the live log viewer + debug bundle
+### Task 14: `internal/logring` - ring buffer for the live log viewer + debug bundle
 
 **Files:**
 - Create: `internal/logring/logring.go`
@@ -1612,7 +1612,7 @@ git commit -m "feat: import existing .env files into EnclaveGuard's settings sto
 **Interfaces:**
 - Produces: `logring.New(capacity int) *Buffer`, `(*Buffer).Write([]byte) (int, error)` (implements `io.Writer`), `(*Buffer).Lines() []string`
 
-- [ ] **Step 1: Write the failing test** — `internal/logring/logring_test.go`:
+- [ ] **Step 1: Write the failing test** - `internal/logring/logring_test.go`:
 
 ```go
 package logring
@@ -1657,9 +1657,9 @@ func TestBufferEmptyInitially(t *testing.T) {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/logring/... -v`
-Expected: FAIL — package doesn't exist yet.
+Expected: FAIL - package doesn't exist yet.
 
-- [ ] **Step 3: Write minimal implementation** — `internal/logring/logring.go`:
+- [ ] **Step 3: Write minimal implementation** - `internal/logring/logring.go`:
 
 ```go
 package logring
@@ -1724,7 +1724,7 @@ git add internal/logring/logring.go internal/logring/logring_test.go
 git commit -m "feat: add ring-buffer log capture for EnclaveGuard's log viewer"
 ```
 
-### Task 15: `internal/autostart` — Windows Run-key registration
+### Task 15: `internal/autostart` - Windows Run-key registration
 
 **Files:**
 - Create: `internal/autostart/autostart_windows.go`
@@ -1739,7 +1739,7 @@ git commit -m "feat: add ring-buffer log capture for EnclaveGuard's log viewer"
 go get golang.org/x/sys/windows/registry
 ```
 
-- [ ] **Step 2: Write the failing test** — `internal/autostart/autostart_windows_test.go`:
+- [ ] **Step 2: Write the failing test** - `internal/autostart/autostart_windows_test.go`:
 
 ```go
 //go:build windows
@@ -1752,7 +1752,7 @@ func TestEnableDisableRoundTrip(t *testing.T) {
 	t.Cleanup(func() { _ = Disable() })
 
 	if IsEnabled() {
-		t.Skip("EnclaveGuard autostart is already enabled on this machine — skipping so the test doesn't clobber a real user setting")
+		t.Skip("EnclaveGuard autostart is already enabled on this machine - skipping so the test doesn't clobber a real user setting")
 	}
 	if err := Enable(); err != nil {
 		t.Fatalf("Enable: %v", err)
@@ -1779,9 +1779,9 @@ func TestDisableWithoutPriorEnableIsNotAnError(t *testing.T) {
 - [ ] **Step 3: Run test to verify it fails**
 
 Run: `go test ./internal/autostart/... -v`
-Expected: FAIL — package doesn't exist yet.
+Expected: FAIL - package doesn't exist yet.
 
-- [ ] **Step 4: Write minimal implementation** — `internal/autostart/autostart_windows.go`:
+- [ ] **Step 4: Write minimal implementation** - `internal/autostart/autostart_windows.go`:
 
 ```go
 //go:build windows
@@ -1856,9 +1856,9 @@ git add internal/autostart/autostart_windows.go internal/autostart/autostart_win
 git commit -m "feat: add Windows launch-on-login registration"
 ```
 
-### Task 16: `internal/singleinstance` — mutex + named-pipe show-signal
+### Task 16: `internal/singleinstance` - mutex + named-pipe show-signal
 
-Not unit-tested (real OS mutex/named-pipe behavior across processes) — verified in the Phase 7 manual QA checklist instead.
+Not unit-tested (real OS mutex/named-pipe behavior across processes) - verified in the Phase 7 manual QA checklist instead.
 
 **Files:**
 - Create: `internal/singleinstance/singleinstance_windows.go`
@@ -1894,7 +1894,7 @@ const (
 
 // Acquire reports whether this process is the sole EnclaveGuard instance.
 // If another instance already holds the mutex, Acquire signals it (via a
-// named pipe) to show its window and returns false — the caller should exit
+// named pipe) to show its window and returns false - the caller should exit
 // immediately without starting the relay or the UI.
 //
 // On success, the underlying mutex handle is intentionally left open for
@@ -1937,7 +1937,7 @@ func ListenForShow(onShow func()) error {
 }
 
 // signalShow connects to the running instance's named pipe and asks it to
-// show its window. Best-effort — if the pipe isn't there yet (the other
+// show its window. Best-effort - if the pipe isn't there yet (the other
 // instance is mid-startup), it silently gives up; the user can click the
 // tray icon themselves.
 func signalShow() {
@@ -1965,9 +1965,9 @@ git add internal/singleinstance/singleinstance_windows.go go.mod go.sum
 git commit -m "feat: add single-instance mutex + named-pipe show-signal"
 ```
 
-### Task 17: `internal/notify` — Windows toast notifications
+### Task 17: `internal/notify` - Windows toast notifications
 
-Thin wrapper, no automated test (verified manually — see Phase 7 QA checklist).
+Thin wrapper, no automated test (verified manually - see Phase 7 QA checklist).
 
 **Files:**
 - Create: `internal/notify/notify_windows.go`
@@ -1995,7 +1995,7 @@ import (
 )
 
 // Show fires a Windows toast notification. Failures are logged and
-// swallowed — notifications are a nice-to-have and must never affect the
+// swallowed - notifications are a nice-to-have and must never affect the
 // relay's operation.
 func Show(title, message string) {
 	n := toast.Notification{
@@ -2024,7 +2024,7 @@ git add internal/notify/notify_windows.go go.mod go.sum
 git commit -m "feat: add Windows toast notification wrapper"
 ```
 
-### Task 18: `internal/debugbundle` — export a redacted support bundle
+### Task 18: `internal/debugbundle` - export a redacted support bundle
 
 **Files:**
 - Create: `internal/debugbundle/debugbundle.go`
@@ -2034,7 +2034,7 @@ git commit -m "feat: add Windows toast notification wrapper"
 - Consumes: `node.Config`, `node.StatusSnapshot` (Tasks 1, 6)
 - Produces: `debugbundle.Export(destPath string, cfg node.Config, redact func(node.Config) node.Config, status node.StatusSnapshot, logLines []string) error`
 
-- [ ] **Step 1: Write the failing test** — `internal/debugbundle/debugbundle_test.go`:
+- [ ] **Step 1: Write the failing test** - `internal/debugbundle/debugbundle_test.go`:
 
 ```go
 package debugbundle
@@ -2093,9 +2093,9 @@ func TestExportProducesExpectedEntriesAndRedactsSecrets(t *testing.T) {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/debugbundle/... -v`
-Expected: FAIL — package doesn't exist yet.
+Expected: FAIL - package doesn't exist yet.
 
-- [ ] **Step 3: Write minimal implementation** — `internal/debugbundle/debugbundle.go`:
+- [ ] **Step 3: Write minimal implementation** - `internal/debugbundle/debugbundle.go`:
 
 ```go
 package debugbundle
@@ -2112,7 +2112,7 @@ import (
 )
 
 // Export writes a zip to destPath containing the redacted config, a status
-// snapshot, and the given log lines — everything support needs, nothing
+// snapshot, and the given log lines - everything support needs, nothing
 // secret.
 func Export(destPath string, cfg node.Config, redact func(node.Config) node.Config, status node.StatusSnapshot, logLines []string) error {
 	f, err := os.Create(destPath)
@@ -2135,7 +2135,7 @@ func Export(destPath string, cfg node.Config, redact func(node.Config) node.Conf
 	if err != nil {
 		return err
 	}
-	header := fmt.Sprintf("EnclaveGuard debug bundle — generated %s\n\n", time.Now().Format(time.RFC3339))
+	header := fmt.Sprintf("EnclaveGuard debug bundle - generated %s\n\n", time.Now().Format(time.RFC3339))
 	if _, err := logW.Write([]byte(header)); err != nil {
 		return err
 	}
@@ -2168,9 +2168,9 @@ git commit -m "feat: add redacted debug bundle export"
 
 ---
 
-## Phase 4 — Native tray/window mechanics (`internal/wintray`)
+## Phase 4 - Native tray/window mechanics (`internal/wintray`)
 
-### Task 19: `PopupPosition` — the anchor-above-tray-icon calculator (pure function, thoroughly tested)
+### Task 19: `PopupPosition` - the anchor-above-tray-icon calculator (pure function, thoroughly tested)
 
 **Files:**
 - Create: `internal/wintray/position.go`
@@ -2179,7 +2179,7 @@ git commit -m "feat: add redacted debug bundle export"
 **Interfaces:**
 - Produces: `type Rect struct{...}`, `type TaskbarEdge int` + constants `EdgeBottom/EdgeTop/EdgeLeft/EdgeRight`, `PopupPosition(workArea, monitorBounds Rect, edge TaskbarEdge, cursorX, cursorY, winW, winH int32) (x, y int32)`
 
-- [ ] **Step 1: Write the failing test** — `internal/wintray/position_test.go`:
+- [ ] **Step 1: Write the failing test** - `internal/wintray/position_test.go`:
 
 ```go
 //go:build windows
@@ -2205,7 +2205,7 @@ func TestPopupPosition_BottomTaskbar_CentersOnCursor(t *testing.T) {
 func TestPopupPosition_ClampsToWorkArea(t *testing.T) {
 	work := Rect{Left: 0, Top: 0, Right: 1920, Bottom: 1040}
 	full := Rect{Left: 0, Top: 0, Right: 1920, Bottom: 1080}
-	// Cursor near the right edge — the naive centered position would overflow.
+	// Cursor near the right edge - the naive centered position would overflow.
 	x, _ := PopupPosition(work, full, EdgeBottom, 1900, 1060, 380, 560)
 	if x+380 > work.Right {
 		t.Fatalf("x=%d overflows the work area (right=%d)", x, work.Right)
@@ -2246,9 +2246,9 @@ func TestPopupPosition_RightTaskbar(t *testing.T) {
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/wintray/... -v`
-Expected: FAIL — package doesn't exist yet.
+Expected: FAIL - package doesn't exist yet.
 
-- [ ] **Step 3: Write minimal implementation** — `internal/wintray/position.go`:
+- [ ] **Step 3: Write minimal implementation** - `internal/wintray/position.go`:
 
 ```go
 //go:build windows
@@ -2323,7 +2323,7 @@ git add internal/wintray/position.go internal/wintray/position_test.go
 git commit -m "feat: add tray-popup anchor position calculator"
 ```
 
-### Task 20: Win32 syscall glue (not unit-tested — manual QA in Phase 7)
+### Task 20: Win32 syscall glue (not unit-tested - manual QA in Phase 7)
 
 **Files:**
 - Create: `internal/wintray/win32_windows.go`
@@ -2395,7 +2395,7 @@ func WorkAreaAtCursor(x, y int32) (workArea, bounds Rect, edge TaskbarEdge) {
 
 // detectEdge infers which side of the monitor the taskbar occupies by
 // comparing the work area (taskbar excluded) to the full monitor bounds
-// (taskbar included) — whichever side shrank is where the taskbar sits.
+// (taskbar included) - whichever side shrank is where the taskbar sits.
 func detectEdge(work, full Rect) TaskbarEdge {
 	switch {
 	case work.Bottom < full.Bottom:
@@ -2407,7 +2407,7 @@ func detectEdge(work, full Rect) TaskbarEdge {
 	case work.Right < full.Right:
 		return EdgeRight
 	default:
-		return EdgeBottom // no detectable taskbar — sane default
+		return EdgeBottom // no detectable taskbar - sane default
 	}
 }
 
@@ -2455,7 +2455,7 @@ git commit -m "feat: add Win32 syscall glue for the tray-anchored popup window"
 
 ---
 
-## Phase 5 — Wails app scaffold + bindings + tray wiring
+## Phase 5 - Wails app scaffold + bindings + tray wiring
 
 ### Task 21: Scaffold `cmd/enclaveguard` and integrate the Enclave icon assets
 
@@ -2464,7 +2464,7 @@ git commit -m "feat: add Win32 syscall glue for the tray-anchored popup window"
 - Create: `cmd/enclaveguard/build/icon.ico` (copied from the Enclave icon pack)
 - Modify: `.gitignore`
 
-**Interfaces:** none yet (scaffolding only; `main.go`/`app.go` are rewritten in Tasks 22–24)
+**Interfaces:** none yet (scaffolding only; `main.go`/`app.go` are rewritten in Tasks 22-24)
 
 - [ ] **Step 1:** Scaffold a standalone Wails project in a scratch directory (Wails always generates its own `go.mod`; we only keep the parts we need):
 
@@ -2485,7 +2485,7 @@ cp -r /tmp/enclaveguard-scaffold/build cmd/enclaveguard/build
 rm -rf /tmp/enclaveguard-scaffold
 ```
 
-- [ ] **Step 3:** Edit `cmd/enclaveguard/wails.json` — set the product name and output binary name to EnclaveGuard:
+- [ ] **Step 3:** Edit `cmd/enclaveguard/wails.json` - set the product name and output binary name to EnclaveGuard:
 
 ```json
 {
@@ -2529,7 +2529,7 @@ cd cmd/enclaveguard/frontend && npm install && cd ../../..
 
 Expected: `npm install` completes without errors; `cmd/enclaveguard/frontend/node_modules/` exists.
 
-- [ ] **Step 7:** Add the Wails runtime as a dependency of the existing module — `cmd/enclaveguard/main.go`, `app.go`, and `tray.go` (Tasks 22–24) import `github.com/wailsapp/wails/v2` and its `pkg/options`/`pkg/runtime` subpackages, so this needs to be in `go.mod` before those files can build:
+- [ ] **Step 7:** Add the Wails runtime as a dependency of the existing module - `cmd/enclaveguard/main.go`, `app.go`, and `tray.go` (Tasks 22-24) import `github.com/wailsapp/wails/v2` and its `pkg/options`/`pkg/runtime` subpackages, so this needs to be in `go.mod` before those files can build:
 
 ```bash
 go get github.com/wailsapp/wails/v2@v2.13.0
@@ -2550,7 +2550,7 @@ git commit -m "chore: scaffold EnclaveGuard Wails project with Enclave branding"
 
 (`node_modules/` and `dist/` are excluded by the `.gitignore` change in Step 5, so `git add` on the frontend directory only picks up source files.)
 
-### Task 22: `App` — Wails-bound backend methods
+### Task 22: `App` - Wails-bound backend methods
 
 **Files:**
 - Create: `cmd/enclaveguard/app.go`
@@ -2629,7 +2629,7 @@ func (a *App) handleEvent(kind, message string) {
 // GetConfig returns the currently loaded settings.
 func (a *App) GetConfig() node.Config { return a.lastCfg }
 
-// SaveConfig persists cfg to disk. Does not apply it — call Restart to do that.
+// SaveConfig persists cfg to disk. Does not apply it - call Restart to do that.
 func (a *App) SaveConfig(cfg node.Config) error {
 	if err := settings.Save(cfg); err != nil {
 		return err
@@ -2752,7 +2752,7 @@ import (
 )
 
 // popupWidth/popupHeight must match the Width/Height set on the Wails
-// window in main.go (Task 24) — they're needed here purely for the
+// window in main.go (Task 24) - they're needed here purely for the
 // position calculation, since Wails doesn't expose the live window size.
 const (
 	popupWidth  = 380
@@ -2792,7 +2792,7 @@ func showPopup(ctx context.Context, hwnd uintptr) {
 }
 
 // pollClickAway hides the window the moment OS focus leaves it. Wails v2
-// has no native blur event on Windows, so this polls GetForegroundWindow —
+// has no native blur event on Windows, so this polls GetForegroundWindow -
 // cheap, and it only runs while the popup is visible.
 func pollClickAway(ctx context.Context, hwnd uintptr) {
 	ticker := time.NewTicker(150 * time.Millisecond)
@@ -2813,13 +2813,13 @@ git add cmd/enclaveguard/tray.go go.mod go.sum
 git commit -m "feat: wire tray icon click-to-show and click-away-to-dismiss"
 ```
 
-### Task 24: `main.go` — Wails wiring + single-instance gate
+### Task 24: `main.go` - Wails wiring + single-instance gate
 
 **Files:**
 - Create: `cmd/enclaveguard/main.go`
 
 **Interfaces:**
-- Consumes: everything from Tasks 21–23, plus `singleinstance.Acquire/ListenForShow` (Task 16)
+- Consumes: everything from Tasks 21-23, plus `singleinstance.Acquire/ListenForShow` (Task 16)
 
 - [ ] **Step 1:** Write `cmd/enclaveguard/main.go`:
 
@@ -2903,7 +2903,7 @@ tasklist | grep -i enclaveguard
 taskkill //IM EnclaveGuard.exe //F
 ```
 
-Expected: the process appears in `tasklist` while running, and `taskkill` succeeds — confirms it starts and can be killed cleanly without immediately crashing.
+Expected: the process appears in `tasklist` while running, and `taskkill` succeeds - confirms it starts and can be killed cleanly without immediately crashing.
 
 - [ ] **Step 4: Commit**
 
@@ -2914,7 +2914,7 @@ git commit -m "feat: wire EnclaveGuard's Wails entrypoint and single-instance ga
 
 ---
 
-## Phase 6 — Frontend UI (React + Tailwind, Enclave branding)
+## Phase 6 - Frontend UI (React + Tailwind, Enclave branding)
 
 ### Task 25: Tailwind setup + Enclave brand tokens
 
@@ -3020,13 +3020,13 @@ git add cmd/enclaveguard/frontend/package.json cmd/enclaveguard/frontend/package
 git commit -m "feat: add Tailwind with Enclave brand color tokens"
 ```
 
-### Task 26: `lib/bindings.ts` — typed wrapper over the Wails-generated Go bindings
+### Task 26: `lib/bindings.ts` - typed wrapper over the Wails-generated Go bindings
 
 **Files:**
 - Create: `cmd/enclaveguard/frontend/src/lib/bindings.ts`
 
 **Interfaces:**
-- Consumes: Wails-autogenerated `wailsjs/go/main/App` and `wailsjs/runtime/runtime` (produced by `wails build`/`wails dev` from the `App` struct in Task 22 — regenerated automatically, not hand-written)
+- Consumes: Wails-autogenerated `wailsjs/go/main/App` and `wailsjs/runtime/runtime` (produced by `wails build`/`wails dev` from the `App` struct in Task 22 - regenerated automatically, not hand-written)
 - Produces: `Config`, `StatusSnapshot`, `ConnectionInfo`, `UpdateCheckResult` types, and one typed function per `App` method, plus `onNodeEvent`
 
 - [ ] **Step 1:** Generate the Wails bindings once so the import path exists:
@@ -3116,7 +3116,7 @@ export function onNodeEvent(handler: (kind: string, message: string) => void) {
 cd cmd/enclaveguard/frontend && npx tsc --noEmit && cd ../../..
 ```
 
-Expected: no type errors (existing scaffold components that reference the old default `App.tsx` will be replaced in Task 27, so this may still show errors from those files until then — re-run this check again at the end of Task 27).
+Expected: no type errors (existing scaffold components that reference the old default `App.tsx` will be replaced in Task 27, so this may still show errors from those files until then - re-run this check again at the end of Task 27).
 
 - [ ] **Step 4: Commit**
 
@@ -3125,7 +3125,7 @@ git add cmd/enclaveguard/frontend/src/lib/bindings.ts
 git commit -m "feat: add typed bindings wrapper over the Wails-generated Go API"
 ```
 
-(Note: the `go.mod`/`go.sum` update for `wailsapp/wails/v2` itself was already committed in Task 21, Step 8 — this commit is frontend-only.)
+(Note: the `go.mod`/`go.sum` update for `wailsapp/wails/v2` itself was already committed in Task 21, Step 8 - this commit is frontend-only.)
 
 ### Task 27: `App.tsx` shell + `DefaultView.tsx`
 
@@ -3223,10 +3223,10 @@ export default function DefaultView({
       </button>
 
       <div className="w-full rounded-md bg-enclave-surface p-3 text-xs space-y-1">
-        <Row label="Mode" value={snapshot?.mode || '—'} />
-        <Row label="Host" value={snapshot?.host || '—'} />
+        <Row label="Mode" value={snapshot?.mode || '-'} />
+        <Row label="Host" value={snapshot?.host || '-'} />
         <Row label="Connected devices" value={String(snapshot?.connectedDevices ?? 0)} />
-        <Row label="Plan" value={snapshot?.licensePlan || '—'} />
+        <Row label="Plan" value={snapshot?.licensePlan || '-'} />
       </div>
 
       {snapshot?.lastError && (
@@ -3252,9 +3252,9 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 ```
 
-`AdvancedView.tsx` is referenced here but implemented across Tasks 28–31; add a temporary placeholder now so the app compiles:
+`AdvancedView.tsx` is referenced here but implemented across Tasks 28-31; add a temporary placeholder now so the app compiles:
 
-`cmd/enclaveguard/frontend/src/views/AdvancedView.tsx` (temporary — replaced fully in Task 31):
+`cmd/enclaveguard/frontend/src/views/AdvancedView.tsx` (temporary - replaced fully in Task 31):
 
 ```tsx
 import { StatusSnapshot } from '../lib/bindings'
@@ -3283,7 +3283,7 @@ git add cmd/enclaveguard/frontend/src/App.tsx cmd/enclaveguard/frontend/src/view
 git commit -m "feat: add App shell and Default view"
 ```
 
-### Task 28: `SettingsPanel.tsx` — full config editor
+### Task 28: `SettingsPanel.tsx` - full config editor
 
 **Files:**
 - Create: `cmd/enclaveguard/frontend/src/views/SettingsPanel.tsx`
@@ -3341,7 +3341,7 @@ export default function SettingsPanel() {
     const merged = await importEnvFile(path)
     setCfg(merged)
     setDirty(true)
-    setStatus(`Imported ${path} — review and Save.`)
+    setStatus(`Imported ${path} - review and Save.`)
   }
 
   return (
@@ -3526,7 +3526,7 @@ git commit -m "feat: add live log viewer pane"
 - Modify: `cmd/enclaveguard/frontend/src/views/AdvancedView.tsx` (replace the Task 27 placeholder)
 
 **Interfaces:**
-- Consumes: `autostartEnabled`, `setAutostart`, `checkForUpdate`, `exportDebugBundle` from `lib/bindings.ts` (Task 26); `SettingsPanel`, `ConnectionsTable`, `LogViewer` (Tasks 28–30)
+- Consumes: `autostartEnabled`, `setAutostart`, `checkForUpdate`, `exportDebugBundle` from `lib/bindings.ts` (Task 26); `SettingsPanel`, `ConnectionsTable`, `LogViewer` (Tasks 28-30)
 
 - [ ] **Step 1:** Write `cmd/enclaveguard/frontend/src/views/UtilitiesPanel.tsx`:
 
@@ -3588,7 +3588,7 @@ export default function UtilitiesPanel({ snapshot }: { snapshot: StatusSnapshot 
       </div>
 
       <p className="text-enclave-muted">
-        EnclaveGuard {snapshot?.version || ''} · node {snapshot?.nodeId?.slice(0, 8) || '—'}
+        EnclaveGuard {snapshot?.version || ''} · node {snapshot?.nodeId?.slice(0, 8) || '-'}
       </p>
     </div>
   )
@@ -3672,7 +3672,7 @@ git commit -m "feat: wire Settings/Connections/Logs/Utilities into the Advanced 
 
 ---
 
-## Phase 7 — Build/packaging integration + manual QA
+## Phase 7 - Build/packaging integration + manual QA
 
 ### Task 32: Add an `enclaveguard` build target
 
@@ -3698,7 +3698,7 @@ And add `enclaveguard` to the `.PHONY` line at the top:
 .PHONY: all build dist package sign-license enclaveguard clean
 ```
 
-- [ ] **Step 2:** Add the equivalent to `build.ps1` — a new function plus a new `switch` case:
+- [ ] **Step 2:** Add the equivalent to `build.ps1` - a new function plus a new `switch` case:
 
 ```powershell
 function Build-EnclaveGuard {
@@ -3756,37 +3756,37 @@ Check each item and note pass/fail.
 
 ## Tray & popup window
 - [ ] Tray icon appears in the system tray using the Enclave mark, with tooltip "EnclaveGuard".
-- [ ] Left-clicking the tray icon shows the popup window flush above the taskbar (taskbar docked bottom — the default).
+- [ ] Left-clicking the tray icon shows the popup window flush above the taskbar (taskbar docked bottom - the default).
 - [ ] Window has no title bar, no border, rounded corners, and does NOT appear in the taskbar or Alt-Tab list.
 - [ ] Clicking anywhere outside the popup hides it within ~150ms.
-- [ ] Dock the Windows taskbar to the left, top, and right (Settings → Personalization → Taskbar, or drag) and re-test popup anchoring for each — it should stay flush against the taskbar edge and fully on-screen.
-- [ ] With two monitors connected, click the tray icon while the cursor is on the secondary monitor — popup appears on that monitor, correctly anchored.
-- [ ] Move the cursor to the far right of the screen before clicking the tray icon — popup does not render off-screen (clamping works).
+- [ ] Dock the Windows taskbar to the left, top, and right (Settings → Personalization → Taskbar, or drag) and re-test popup anchoring for each - it should stay flush against the taskbar edge and fully on-screen.
+- [ ] With two monitors connected, click the tray icon while the cursor is on the secondary monitor - popup appears on that monitor, correctly anchored.
+- [ ] Move the cursor to the far right of the screen before clicking the tray icon - popup does not render off-screen (clamping works).
 
 ## Launch on startup
 - [ ] Enable "Launch on Windows login" in Utilities, restart Windows (or sign out/in), confirm EnclaveGuard starts automatically and stays hidden in the tray (no popup on launch).
 - [ ] Disable it, restart again, confirm it does NOT auto-launch.
 
 ## Single instance
-- [ ] With EnclaveGuard already running, launch `EnclaveGuard.exe` a second time — the second process should exit immediately and the first instance's popup should appear (as if you'd clicked its tray icon).
+- [ ] With EnclaveGuard already running, launch `EnclaveGuard.exe` a second time - the second process should exit immediately and the first instance's popup should appear (as if you'd clicked its tray icon).
 
 ## Crash containment
 - [ ] Temporarily add a `panic("qa test")` inside `Hub.run()`'s `case c := <-h.register:` branch, rebuild, connect a test device to trigger it, and confirm: a toast notification fires, the relay comes back up, and the Default view's status returns to Online within a couple seconds. Remove the panic afterward.
 - [ ] Repeat the panic 6 times within 5 minutes (or lower `crashRestartLimit` temporarily for the test) and confirm the Default view shows the persistent "crashed repeatedly" error banner instead of continuing to restart.
 
 ## Notifications
-- [ ] Connect and disconnect a test device — confirm toast notifications fire for both.
+- [ ] Connect and disconnect a test device - confirm toast notifications fire for both.
 - [ ] With an air-gapped `.zlic` license expiring within 7 days (sign a short-lived test license with `cmd/sign-license`), confirm the "license expiring soon" toast fires once.
 
 ## Debug bundle
 - [ ] Click "Export debug bundle", save it, open the resulting zip, and confirm `config.json` has `OrgKey`/`AdminKey` masked (not the real values), `status.json` is present, and `log.txt` has recent log lines.
 
 ## Settings / .env import
-- [ ] Edit every field in Settings, Save, click "Restart to apply", and confirm the relay comes back up with the new values (check `Status` in Default view — host/mode/port reflect the change).
+- [ ] Edit every field in Settings, Save, click "Restart to apply", and confirm the relay comes back up with the new values (check `Status` in Default view - host/mode/port reflect the change).
 - [ ] Point "Import .env…" at a real `.env` file from an existing headless deployment and confirm every field populates correctly, then Save and Restart.
 
 ## Self-update
-- [ ] With a test release published under the `enclaveguard-windows-amd64` platform key (higher version than the running build), click "Check for updates" and confirm it downloads, verifies, swaps the binary, and restarts — and that it does NOT try to fetch the `windows-amd64` (headless) artifact instead.
+- [ ] With a test release published under the `enclaveguard-windows-amd64` platform key (higher version than the running build), click "Check for updates" and confirm it downloads, verifies, swaps the binary, and restarts - and that it does NOT try to fetch the `windows-amd64` (headless) artifact instead.
 ```
 
 - [ ] **Step 2: Commit**
@@ -3800,6 +3800,6 @@ git commit -m "docs: add EnclaveGuard manual QA checklist"
 
 ## Self-Review Notes (for whoever executes this plan)
 
-- **Spec coverage:** every spec section maps to at least one task — Architecture → Tasks 1–10; Process lifecycle → Tasks 6–9; Config & settings storage → Tasks 12–13; Window & tray behavior → Tasks 19–20, 23–24; UI structure → Tasks 27–31; Utility features table → Tasks 14–18, 21–24, 28, 31; Error handling → woven into Manager (port-bind errors in Task 6, license errors in Task 6, update failures in Task 9, crash loop in Task 7) and surfaced in the UI (Tasks 27, 28); Testing → every task with new logic has a paired `_test.go`, native-only pieces are called out explicitly and covered by Task 33 instead.
-- **No placeholders:** every step has complete, real code — the only two intentional "coming later" stubs (Task 6's temporary `runSupervised`/`watchConnections`/`watchLicenseExpiry` bodies, and Task 27's placeholder `AdvancedView.tsx`) are explicitly replaced by name in a later, already-numbered task, not left open-ended.
-- **Type consistency check:** `node.Config`, `node.StatusSnapshot`, `node.ConnectionInfo`, `node.UpdateCheckResult` field names/JSON tags are defined once (Tasks 1, 6, 9) and used identically everywhere downstream — `internal/settings`, `internal/debugbundle`, `cmd/enclaveguard/app.go`, and the TypeScript `lib/bindings.ts` types all match those exact shapes.
+- **Spec coverage:** every spec section maps to at least one task - Architecture → Tasks 1-10; Process lifecycle → Tasks 6-9; Config & settings storage → Tasks 12-13; Window & tray behavior → Tasks 19-20, 23-24; UI structure → Tasks 27-31; Utility features table → Tasks 14-18, 21-24, 28, 31; Error handling → woven into Manager (port-bind errors in Task 6, license errors in Task 6, update failures in Task 9, crash loop in Task 7) and surfaced in the UI (Tasks 27, 28); Testing → every task with new logic has a paired `_test.go`, native-only pieces are called out explicitly and covered by Task 33 instead.
+- **No placeholders:** every step has complete, real code - the only two intentional "coming later" stubs (Task 6's temporary `runSupervised`/`watchConnections`/`watchLicenseExpiry` bodies, and Task 27's placeholder `AdvancedView.tsx`) are explicitly replaced by name in a later, already-numbered task, not left open-ended.
+- **Type consistency check:** `node.Config`, `node.StatusSnapshot`, `node.ConnectionInfo`, `node.UpdateCheckResult` field names/JSON tags are defined once (Tasks 1, 6, 9) and used identically everywhere downstream - `internal/settings`, `internal/debugbundle`, `cmd/enclaveguard/app.go`, and the TypeScript `lib/bindings.ts` types all match those exact shapes.

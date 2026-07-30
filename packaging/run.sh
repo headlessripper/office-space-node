@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run.sh — launch the Office Space Node, loading settings from .env if present.
+# run.sh - launch the Office Space Node, loading settings from .env if present.
 #
 #   ./run.sh                  # uses .env + defaults
 #   ./run.sh --mode branch …  # extra flags are passed straight through
@@ -14,7 +14,7 @@ if [ -f "$DIR/.env" ]; then
   . "$DIR/.env"
   set +a
 else
-  echo "[run] no .env found — relying on flags/defaults (copy .env.example → .env to configure)"
+  echo "[run] no .env found - relying on flags/defaults (copy .env.example → .env to configure)"
 fi
 
 chmod +x "$DIR/office-space-node" 2>/dev/null || true

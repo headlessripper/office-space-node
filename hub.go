@@ -54,7 +54,7 @@ type Relay interface {
 type client struct {
 	hub      *Hub
 	conn     *websocket.Conn
-	send     chan []byte     // outbound frames
+	send     chan []byte // outbound frames
 	deviceId string
 	platform string
 	name     string
@@ -76,18 +76,18 @@ type binaryMsg struct {
 // Hub is the primary-mode relay. All map mutations run in a single goroutine (run).
 // External reads use an atomic snapshot.
 type Hub struct {
-	cfg       *Config
-	lic       *LicenseInfo
-	nodeId    string
-	clients   map[string]*client  // deviceId → *client
-	transfers map[string]string   // transferId → targetDeviceId
-	register  chan *client
+	cfg        *Config
+	lic        *LicenseInfo
+	nodeId     string
+	clients    map[string]*client // deviceId → *client
+	transfers  map[string]string  // transferId → targetDeviceId
+	register   chan *client
 	unregister chan *client
-	routeJSON chan jsonMsg
-	routeBin  chan binaryMsg
-	kick      chan string          // deviceId to forcibly close
-	snap      atomic.Value        // stores *hubSnapshot
-	startTime time.Time
+	routeJSON  chan jsonMsg
+	routeBin   chan binaryMsg
+	kick       chan string  // deviceId to forcibly close
+	snap       atomic.Value // stores *hubSnapshot
+	startTime  time.Time
 }
 
 func newHub(nodeId string, lic *LicenseInfo, cfg *Config) *Hub {
@@ -141,12 +141,17 @@ func (h *Hub) run() {
 			if old, ok := h.clients[c.deviceId]; ok && old != c {
 				old.conn.Close()
 				close(old.send)
-				// No peer_left broadcast — the device is reconnecting, not leaving.
+				// No peer_left broadcast - the device is reconnecting, not leaving.
 			}
 			h.clients[c.deviceId] = c
 			h.publishSnapshot()
 			h.sendWelcome(c)
 			h.broadcastPeerJoined(c)
+			emitNodeEvent("device.connected", map[string]interface{}{
+				"deviceId": c.deviceId,
+				"platform": c.platform,
+				"name":     c.name,
+			})
 
 		case c := <-h.unregister:
 			// Only unregister if the map still points to THIS exact client.
@@ -157,6 +162,9 @@ func (h *Hub) run() {
 				close(c.send)
 				h.publishSnapshot()
 				h.broadcastPeerLeft(c.deviceId)
+				emitNodeEvent("device.disconnected", map[string]interface{}{
+					"deviceId": c.deviceId,
+				})
 			}
 
 		case msg := <-h.routeJSON:
@@ -262,12 +270,12 @@ func (h *Hub) handleJSON(sender *client, payload []byte) {
 	}
 
 	msgType, _ := env["type"].(string)
-	toId, _    := env["to_device_id"].(string)
-	tid, _     := env["transfer_id"].(string)
+	toId, _ := env["to_device_id"].(string)
+	tid, _ := env["transfer_id"].(string)
 
 	switch msgType {
 	case "pong":
-		// Keepalive reply — no routing needed.
+		// Keepalive reply - no routing needed.
 
 	case "transfer_request":
 		// Forward the request to the receiver, tagging the sender.
@@ -369,7 +377,7 @@ func (h *Hub) trySend(c *client, b []byte) {
 	select {
 	case c.send <- b:
 	default:
-		// Client send buffer full — close the connection.
+		// Client send buffer full - close the connection.
 		log.Printf("[hub] send buffer full for device=%s, closing", c.deviceId)
 		c.conn.Close()
 	}
@@ -378,10 +386,10 @@ func (h *Hub) trySend(c *client, b []byte) {
 // ServeWS upgrades an HTTP connection to WebSocket and registers the client.
 func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	apiKey  := q.Get("key")
+	apiKey := q.Get("key")
 	deviceId := q.Get("device_id")
 	platform := q.Get("platform")
-	name     := q.Get("name")
+	name := q.Get("name")
 
 	// Validate org API key.
 	if h.lic.Mode == LicenseModeOnline && apiKey != h.cfg.OrgKey {
@@ -439,12 +447,12 @@ func (c *client) readPump() {
 		if err != nil {
 			// Mobile devices disconnect abruptly all the time (screen sleep,
 			// app backgrounded, Wi-Fi<->cellular switch). Codes 1006/1005 and
-			// the clean-close codes are all NORMAL — only log genuinely
+			// the clean-close codes are all NORMAL - only log genuinely
 			// unexpected errors so the log isn't drowned in benign disconnects.
 			if websocket.IsUnexpectedCloseError(err,
-				websocket.CloseNormalClosure,   // 1000
-				websocket.CloseGoingAway,       // 1001
-				websocket.CloseAbnormalClosure, // 1006 — typical mobile drop
+				websocket.CloseNormalClosure,    // 1000
+				websocket.CloseGoingAway,        // 1001
+				websocket.CloseAbnormalClosure,  // 1006 - typical mobile drop
 				websocket.CloseNoStatusReceived, // 1005
 			) {
 				log.Printf("[hub] device=%s read error: %v", c.deviceId, err)
@@ -454,8 +462,10 @@ func (c *client) readPump() {
 
 		switch msgType {
 		case websocket.TextMessage:
-			// JSON message — peek at type, handle pong inline.
-			var env struct{ Type string `json:"type"` }
+			// JSON message - peek at type, handle pong inline.
+			var env struct {
+				Type string `json:"type"`
+			}
 			if json.Unmarshal(payload, &env) == nil && env.Type == "pong" {
 				// Reset read deadline on pong (app-level keepalive).
 				c.conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -498,7 +508,7 @@ func (c *client) writePump() {
 		case msg, ok := <-c.send:
 			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
-				// Hub closed the channel — send close frame.
+				// Hub closed the channel - send close frame.
 				_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
