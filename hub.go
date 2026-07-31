@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -18,6 +19,13 @@ const (
 	maxMessageSize = 256 * 1024 * 1024 // 256 MB
 	sendBufferSize = 512
 	transferIDLen  = 36 // UUID string length e.g. "550e8400-e29b-41d4-a716-446655440000"
+
+	// protocolVersion is the ETPv2 capability this relay advertises to every
+	// connecting peer (see the Dart client's SwiftDevice.protocolVersion /
+	// kEtpv2ProtocolVersion). This relay speaks ETPv2 exclusively — the
+	// legacy per-file relay protocol has been removed entirely — so this is
+	// unconditional, not read from config.
+	protocolVersion = 2
 )
 
 var upgrader = websocket.Upgrader{
@@ -67,42 +75,52 @@ type jsonMsg struct {
 	payload []byte
 }
 
-// binaryMsg is used for binary frame routing.
+// binaryMsg is used for binary frame routing. Carries just the sender's
+// device id (not a *client) so it can originate from either a control
+// connection's readPump or a data connection's dataReadPump uniformly.
 type binaryMsg struct {
-	sender  *client
-	payload []byte
+	senderDeviceId string
+	payload        []byte
 }
 
 // Hub is the primary-mode relay. All map mutations run in a single goroutine (run).
 // External reads use an atomic snapshot.
 type Hub struct {
-	cfg        *Config
-	lic        *LicenseInfo
-	nodeId     string
-	clients    map[string]*client // deviceId → *client
-	transfers  map[string]string  // transferId → targetDeviceId
-	register   chan *client
-	unregister chan *client
-	routeJSON  chan jsonMsg
-	routeBin   chan binaryMsg
-	kick       chan string  // deviceId to forcibly close
-	snap       atomic.Value // stores *hubSnapshot
-	startTime  time.Time
+	cfg            *Config
+	lic            *LicenseInfo
+	nodeId         string
+	clients        map[string]*client       // deviceId → *client
+	transfers      map[string]string        // sessionId → targetDeviceId
+	dataConns      map[string][]*dataClient // deviceId → open role=data connections
+	dataRRIndex    map[string]int           // deviceId → round-robin cursor
+	register       chan *client
+	unregister     chan *client
+	registerData   chan dataRegisterMsg
+	unregisterData chan *dataClient
+	routeJSON      chan jsonMsg
+	routeBin       chan binaryMsg
+	kick           chan string  // deviceId to forcibly close
+	snap           atomic.Value // stores *hubSnapshot
+	startTime      time.Time
 }
 
 func newHub(nodeId string, lic *LicenseInfo, cfg *Config) *Hub {
 	h := &Hub{
-		cfg:        cfg,
-		lic:        lic,
-		nodeId:     nodeId,
-		clients:    make(map[string]*client),
-		transfers:  make(map[string]string),
-		register:   make(chan *client, 64),
-		unregister: make(chan *client, 64),
-		routeJSON:  make(chan jsonMsg, 512),
-		routeBin:   make(chan binaryMsg, 512),
-		kick:       make(chan string, 64),
-		startTime:  time.Now(),
+		cfg:            cfg,
+		lic:            lic,
+		nodeId:         nodeId,
+		clients:        make(map[string]*client),
+		transfers:      make(map[string]string),
+		dataConns:      make(map[string][]*dataClient),
+		dataRRIndex:    make(map[string]int),
+		register:       make(chan *client, 64),
+		unregister:     make(chan *client, 64),
+		registerData:   make(chan dataRegisterMsg, 64),
+		unregisterData: make(chan *dataClient, 64),
+		routeJSON:      make(chan jsonMsg, 512),
+		routeBin:       make(chan binaryMsg, 512),
+		kick:           make(chan string, 64),
+		startTime:      time.Now(),
 	}
 	h.snap.Store(&hubSnapshot{})
 	return h
@@ -141,7 +159,7 @@ func (h *Hub) run() {
 			if old, ok := h.clients[c.deviceId]; ok && old != c {
 				old.conn.Close()
 				close(old.send)
-				// No peer_left broadcast - the device is reconnecting, not leaving.
+				// No peer_left broadcast, the device is reconnecting, not leaving.
 			}
 			h.clients[c.deviceId] = c
 			h.publishSnapshot()
@@ -167,11 +185,35 @@ func (h *Hub) run() {
 				})
 			}
 
+		case reg := <-h.registerData:
+			existing := h.dataConns[reg.client.deviceId]
+			if len(existing) >= maxDataConnsPerDevice {
+				reg.result <- false
+				continue
+			}
+			h.dataConns[reg.client.deviceId] = append(existing, reg.client)
+			reg.result <- true
+
+		case dc := <-h.unregisterData:
+			conns := h.dataConns[dc.deviceId]
+			for i, c := range conns {
+				if c == dc {
+					conns = append(conns[:i], conns[i+1:]...)
+					break
+				}
+			}
+			if len(conns) == 0 {
+				delete(h.dataConns, dc.deviceId)
+				delete(h.dataRRIndex, dc.deviceId)
+			} else {
+				h.dataConns[dc.deviceId] = conns
+			}
+
 		case msg := <-h.routeJSON:
 			h.handleJSON(msg.sender, msg.payload)
 
 		case msg := <-h.routeBin:
-			h.handleBinary(msg.sender, msg.payload)
+			h.handleBinary(msg.senderDeviceId, msg.payload)
 
 		case deviceId := <-h.kick:
 			if c, ok := h.clients[deviceId]; ok {
@@ -210,10 +252,11 @@ func (h *Hub) sendWelcome(c *client) {
 			continue
 		}
 		peers = append(peers, map[string]interface{}{
-			"device_id": p.deviceId,
-			"platform":  p.platform,
-			"name":      p.name,
-			"online":    true,
+			"device_id":        p.deviceId,
+			"platform":         p.platform,
+			"name":             p.name,
+			"online":           true,
+			"protocol_version": protocolVersion,
 		})
 	}
 	msg := map[string]interface{}{
@@ -229,10 +272,11 @@ func (h *Hub) sendWelcome(c *client) {
 // broadcastPeerJoined sends peer_joined to all clients except the new one.
 func (h *Hub) broadcastPeerJoined(c *client) {
 	msg := map[string]interface{}{
-		"type":      "peer_joined",
-		"device_id": c.deviceId,
-		"platform":  c.platform,
-		"name":      c.name,
+		"type":             "peer_joined",
+		"device_id":        c.deviceId,
+		"platform":         c.platform,
+		"name":             c.name,
+		"protocol_version": protocolVersion,
 	}
 	b, _ := json.Marshal(msg)
 	for _, p := range h.clients {
@@ -257,12 +301,12 @@ func (h *Hub) broadcastPeerLeft(deviceId string) {
 
 // handleJSON routes a JSON message from a sender to the correct recipient(s).
 //
-// Mirrors the SwiftDrop relay protocol exactly:
-//   - The recipient field is "to_device_id" (NOT "target_device_id").
-//   - Forwarded messages are tagged with the sender's from_id / from_name.
-//   - The binary routing table (transfer_id -> receiver) is populated on
-//     transfer_response (the responder IS the receiver of the binary blocks),
-//     and removed on transfer_complete.
+// Mirrors the ETPv2 relay protocol exactly (the Python swiftdrop-relay is the
+// reference implementation). The recipient field is "to_device_id" (NOT
+// "target_device_id"). Forwarded messages are tagged with the sender's
+// from_id / from_name. The binary routing table (session_id to receiver) is
+// populated on transfer_session_response (the responder IS the receiver of
+// the binary blocks), and removed on transfer_session_complete.
 func (h *Hub) handleJSON(sender *client, payload []byte) {
 	var env map[string]interface{}
 	if err := json.Unmarshal(payload, &env); err != nil {
@@ -271,32 +315,43 @@ func (h *Hub) handleJSON(sender *client, payload []byte) {
 
 	msgType, _ := env["type"].(string)
 	toId, _ := env["to_device_id"].(string)
-	tid, _ := env["transfer_id"].(string)
+	// ETPv2 keys every session-scoped message by session_id (a UUID, same
+	// 36-byte length the binary frame prefix uses for routing).
+	sid, _ := env["session_id"].(string)
 
 	switch msgType {
 	case "pong":
-		// Keepalive reply - no routing needed.
+		// Keepalive reply, no routing needed.
 
-	case "transfer_request":
-		// Forward the request to the receiver, tagging the sender.
+	case "transfer_session_request":
+		// Capture transfer metadata for analytics (best-effort — pulled from
+		// the manifest's first file entry), then forward the request to the
+		// receiver, tagging the sender. The manifest itself is forwarded
+		// opaquely as part of `env` — this relay never needs to parse it.
+		name, size := sessionMeta(env)
+		analyticsRequest(sid, sender.deviceId, toId, name, size)
 		if toId != "" {
 			h.forwardTo(sender, toId, env)
 		}
 
-	case "transfer_response":
+	case "transfer_session_response":
 		// The responder is the device that will RECEIVE the binary blocks.
-		// Record transfer_id -> receiver so binary frames route correctly.
+		// Record session_id -> receiver so binary frames route correctly.
+		// `receiver_missing_blocks` (resume only) rides along in `env`
+		// unchanged — forwardTo marshals the whole envelope, not a reduced
+		// copy, so no special-casing is needed here.
 		status, _ := env["status"].(string)
-		if tid != "" && status == "ok" {
-			h.transfers[tid] = sender.deviceId
+		if sid != "" && status == "ok" {
+			h.transfers[sid] = sender.deviceId
 		}
 		if toId != "" {
 			h.forwardTo(sender, toId, env)
 		}
 
-	case "transfer_complete":
-		if tid != "" {
-			delete(h.transfers, tid)
+	case "transfer_session_complete":
+		if sid != "" {
+			delete(h.transfers, sid)
+			analyticsComplete(sid)
 		}
 		if toId != "" {
 			h.forwardTo(sender, toId, env)
@@ -306,12 +361,42 @@ func (h *Hub) handleJSON(sender *client, payload []byte) {
 		// All other message types (message, text, file, clipboard, receipt,
 		// typing, call_*, group_*): targeted if to_device_id is set, else
 		// broadcast to every other device in the org.
+		analyticsMessage(msgType, sender.deviceId)
 		if toId != "" {
 			h.forwardTo(sender, toId, env)
 		} else {
 			h.broadcastFrom(sender, env)
 		}
 	}
+}
+
+// sessionMeta pulls a display name and declared size out of a
+// transfer_session_request envelope's manifest, for analytics only — this
+// relay never needs the manifest for routing (frames route purely off the
+// session_id prefix). Best-effort: returns zero values if the manifest is
+// missing or shaped unexpectedly rather than failing the request.
+func sessionMeta(env map[string]interface{}) (string, int64) {
+	manifest, ok := env["manifest"].(map[string]interface{})
+	if !ok {
+		return "", 0
+	}
+	files, ok := manifest["files"].([]interface{})
+	if !ok || len(files) == 0 {
+		return "", 0
+	}
+	first, ok := files[0].(map[string]interface{})
+	if !ok {
+		return "", 0
+	}
+	name, _ := first["relative_path"].(string)
+	var size int64
+	if v, ok := first["size"].(float64); ok {
+		size = int64(v)
+	}
+	if len(files) > 1 {
+		name = name + fmt.Sprintf(" (+%d more)", len(files)-1)
+	}
+	return name, size
 }
 
 // forwardTo tags the envelope with the sender's identity and delivers it to a
@@ -348,21 +433,49 @@ func (h *Hub) broadcastFrom(sender *client, env map[string]interface{}) {
 	}
 }
 
-// handleBinary routes a binary frame using the transfer_id prefix.
-// Frame format: [36B transfer_id ASCII][...payload...]. The whole frame
-// (prefix included) is forwarded unchanged to the receiver.
-func (h *Hub) handleBinary(sender *client, payload []byte) {
+// handleBinary routes a binary frame using the session_id prefix — this is
+// the ONLY thing about a frame this relay ever inspects; the ETPv2 header
+// and payload behind the prefix are opaque to it (see FrameCodec.encodeRelay
+// on the Dart side: [36B session_id][9B header][data]).
+//
+// Delivery prefers the target device's `role=data` connections (round-robin
+// across however many it has open) so a receiver's inbound throughput isn't
+// bottlenecked on its single control socket; falls back to the control
+// connection only if the device has no data connections open.
+func (h *Hub) handleBinary(senderDeviceId string, payload []byte) {
 	if len(payload) <= transferIDLen {
 		return
 	}
-	transferId := string(payload[:transferIDLen])
-	targetId, ok := h.transfers[transferId]
+	sessionId := string(payload[:transferIDLen])
+	targetId, ok := h.transfers[sessionId]
 	if !ok {
-		return // transfer_response not yet received, or transfer already complete
+		return // transfer_session_response not yet received, or already complete
+	}
+	analyticsBytes(sessionId, senderDeviceId, len(payload)-transferIDLen)
+
+	if dc := h.pickDataConn(targetId); dc != nil {
+		trySendData(dc, payload)
+		return
 	}
 	if dest, ok := h.clients[targetId]; ok {
 		h.trySend(dest, payload)
 	}
+}
+
+// pickDataConn round-robins across deviceId's open role=data connections.
+// Only called from the run() goroutine, so no locking is needed — the
+// dataConns/dataRRIndex maps are exactly as up to date as run()'s own
+// register/unregister processing, which happens synchronously in the same
+// goroutine (a dead connection is removed the instant its unregisterData
+// arrives, so there are no stale entries to prune here).
+func (h *Hub) pickDataConn(deviceId string) *dataClient {
+	conns := h.dataConns[deviceId]
+	if len(conns) == 0 {
+		return nil
+	}
+	idx := h.dataRRIndex[deviceId] % len(conns)
+	h.dataRRIndex[deviceId] = idx + 1
+	return conns[idx]
 }
 
 func (h *Hub) sendJSON(c *client, v interface{}) {
@@ -377,7 +490,7 @@ func (h *Hub) trySend(c *client, b []byte) {
 	select {
 	case c.send <- b:
 	default:
-		// Client send buffer full - close the connection.
+		// Client send buffer full, close the connection.
 		log.Printf("[hub] send buffer full for device=%s, closing", c.deviceId)
 		c.conn.Close()
 	}
@@ -390,8 +503,9 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	deviceId := q.Get("device_id")
 	platform := q.Get("platform")
 	name := q.Get("name")
+	role := q.Get("role")
 
-	// Validate org API key.
+	// Validate org API key — shared by both connection roles.
 	if h.lic.Mode == LicenseModeOnline && apiKey != h.cfg.OrgKey {
 		http.Error(w, "invalid key", http.StatusUnauthorized)
 		return
@@ -403,6 +517,16 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "device_id required", http.StatusBadRequest)
 		return
 	}
+
+	// `role=data` connections are ephemeral, session-scoped, many-per-device
+	// parallel block-streaming connections (ETPv2) — branch out BEFORE the
+	// control-connection registration path below, since a data connection
+	// must NEVER be a takeover candidate for the device's control connection.
+	if role == "data" {
+		h.serveDataWS(w, r, deviceId)
+		return
+	}
+
 	if platform == "" {
 		platform = "android"
 	}
@@ -447,12 +571,12 @@ func (c *client) readPump() {
 		if err != nil {
 			// Mobile devices disconnect abruptly all the time (screen sleep,
 			// app backgrounded, Wi-Fi<->cellular switch). Codes 1006/1005 and
-			// the clean-close codes are all NORMAL - only log genuinely
+			// the clean-close codes are all NORMAL, only log genuinely
 			// unexpected errors so the log isn't drowned in benign disconnects.
 			if websocket.IsUnexpectedCloseError(err,
 				websocket.CloseNormalClosure,    // 1000
 				websocket.CloseGoingAway,        // 1001
-				websocket.CloseAbnormalClosure,  // 1006 - typical mobile drop
+				websocket.CloseAbnormalClosure,  // 1006, typical mobile drop
 				websocket.CloseNoStatusReceived, // 1005
 			) {
 				log.Printf("[hub] device=%s read error: %v", c.deviceId, err)
@@ -462,7 +586,7 @@ func (c *client) readPump() {
 
 		switch msgType {
 		case websocket.TextMessage:
-			// JSON message - peek at type, handle pong inline.
+			// JSON message, peek at type, handle pong inline.
 			var env struct {
 				Type string `json:"type"`
 			}
@@ -485,7 +609,7 @@ func (c *client) readPump() {
 			msg := make([]byte, len(payload))
 			copy(msg, payload)
 			select {
-			case c.hub.routeBin <- binaryMsg{sender: c, payload: msg}:
+			case c.hub.routeBin <- binaryMsg{senderDeviceId: c.deviceId, payload: msg}:
 			default:
 			}
 		}
@@ -508,7 +632,7 @@ func (c *client) writePump() {
 		case msg, ok := <-c.send:
 			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
-				// Hub closed the channel - send close frame.
+				// Hub closed the channel, send close frame.
 				_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
