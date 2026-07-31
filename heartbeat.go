@@ -29,7 +29,7 @@ type heartbeatResponse struct {
 // runHeartbeat ticks every 6 hours and calls POST /api/nodes/heartbeat.
 // If the API returns action:"shutdown", or if the API is unreachable for longer
 // than the 72-hour grace period, onShutdown() is called to trigger a graceful stop.
-// In air-gapped mode, only the local license expiry is checked - no API call is made.
+// In air-gapped mode, only the local license expiry is checked, no API call is made.
 func runHeartbeat(ctx context.Context, cfg *Config, nodeId string, startTime time.Time, onShutdown func()) {
 	if cfg.LicenseFile != "" {
 		runAirgappedHeartbeat(ctx, cfg, nodeId, onShutdown)
@@ -42,7 +42,7 @@ func runHeartbeat(ctx context.Context, cfg *Config, nodeId string, startTime tim
 		if err != nil {
 			elapsed := time.Since(lastSuccess)
 			if !lastSuccess.IsZero() && elapsed > gracePeriod {
-				log.Printf("[heartbeat] API unreachable for %v (grace period exceeded) - shutting down", elapsed.Round(time.Second))
+				log.Printf("[heartbeat] API unreachable for %v (grace period exceeded), shutting down", elapsed.Round(time.Second))
 				onShutdown()
 				return
 			}
@@ -54,11 +54,11 @@ func runHeartbeat(ctx context.Context, cfg *Config, nodeId string, startTime tim
 		lastSuccess = time.Now()
 
 		if !resp.Valid {
-			log.Printf("[heartbeat] subscription lapsed - action=%s reason=%s", resp.Action, resp.Reason)
+			log.Printf("[heartbeat] subscription lapsed, action=%s reason=%s", resp.Action, resp.Reason)
 			onShutdown()
 			return
 		}
-		log.Printf("[heartbeat] ok - plan=%s latestVersion=%s", resp.Plan, resp.LatestVersion)
+		log.Printf("[heartbeat] ok, plan=%s latestVersion=%s", resp.Plan, resp.LatestVersion)
 
 		// Trigger self-update check in the background if a newer version is
 		// available. Skipped when updates are managed externally (Enclave Node
@@ -92,7 +92,7 @@ func runHeartbeat(ctx context.Context, cfg *Config, nodeId string, startTime tim
 func runAirgappedHeartbeat(ctx context.Context, cfg *Config, nodeId string, onShutdown func()) {
 	lic, err := resolveLicense(cfg, nodeId)
 	if err != nil {
-		log.Printf("[heartbeat/airgapped] license error: %v - shutting down", err)
+		log.Printf("[heartbeat/airgapped] license error: %v, shutting down", err)
 		onShutdown()
 		return
 	}
@@ -105,7 +105,7 @@ func runAirgappedHeartbeat(ctx context.Context, cfg *Config, nodeId string, onSh
 			return
 		case <-ticker.C:
 			if !lic.ExpiresAt.IsZero() && time.Now().After(lic.ExpiresAt) {
-				log.Printf("[heartbeat/airgapped] license expired at %s - shutting down", lic.ExpiresAt.Format(time.RFC3339))
+				log.Printf("[heartbeat/airgapped] license expired at %s, shutting down", lic.ExpiresAt.Format(time.RFC3339))
 				onShutdown()
 				return
 			}

@@ -19,8 +19,8 @@ var Version = "dev"
 // Config holds all runtime configuration resolved from flags and environment variables.
 // Flags take precedence over env vars; env vars provide defaults.
 type Config struct {
-	OrgKey        string // OFFICE_SPACE_ORG_KEY - org API key for Zashiron authentication
-	AdminKey      string // OFFICE_SPACE_ADMIN_KEY - key required on /admin/* endpoints
+	OrgKey        string // OFFICE_SPACE_ORG_KEY, org API key for Zashiron authentication
+	AdminKey      string // OFFICE_SPACE_ADMIN_KEY, key required on /admin/* endpoints
 	Mode          string // primary | branch
 	PrimaryURL    string // WebSocket URL of primary node (branch mode only)
 	Host          string // advertised hostname/IP reported to Zashiron API
@@ -54,7 +54,7 @@ type configFileShape struct {
 func applyConfigFile(cfg *Config) {
 	var f configFileShape
 	if readJSONFile(cfg.ConfigFile, &f) != nil {
-		return // no file yet - first run
+		return // no file yet, first run
 	}
 	if f.OrgKey != "" {
 		cfg.OrgKey = f.OrgKey

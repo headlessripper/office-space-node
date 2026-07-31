@@ -22,7 +22,7 @@ import { useNode } from "@/hooks/use-node";
 import { ConnectionInfo } from "@/lib/node-api";
 import { cn } from "@/lib/utils";
 
-// Missing DialogFooter in the ui/dialog export set - declare a tiny local one.
+// DialogFooter is not in the ui/dialog export set, so declare a tiny local one.
 function LocalFooter({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -79,7 +79,7 @@ export default function Connections() {
             <p className="mt-1 text-sm text-muted-foreground">
               Live WebSocket sessions on this relay.{" "}
               {link !== "online" && (
-                <span className="text-amber-400">Node offline - showing last known state.</span>
+                <span className="text-amber-400">Node offline. Showing last known state.</span>
               )}
             </p>
           </div>

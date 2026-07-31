@@ -29,7 +29,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
           icons: [<Sparkles key="s" className="h-3.5 w-3.5" />],
         }}
         headline={{ line1: "Your relay,", line2: "fully in your hands" }}
-        subtitle="Enclave Node Space turns the headless Office Space Node into a live, visual command center - monitor devices, manage connections, tune configuration, and watch your relay breathe. Self-hosted. Private. Yours."
+        subtitle="Enclave Node Space turns the headless Office Space Node into a live, visual command center. Monitor devices, manage connections, and tune configuration. Self-hosted. Private. Yours."
         buttons={{
           primary: { text: "Enter the console", onClick: onEnter },
           secondary: {

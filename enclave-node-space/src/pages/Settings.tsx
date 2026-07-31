@@ -123,7 +123,7 @@ export default function Settings() {
     <div className="space-y-6">
       {!desktop && link !== "online" && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-          Node offline - settings can't be loaded or saved until the management
+          Node offline. Settings can't be loaded or saved until the management
           API is reachable.
         </div>
       )}
@@ -155,7 +155,7 @@ export default function Settings() {
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {m === "primary"
-                    ? "Full hub relay - most deployments."
+                    ? "Full hub relay for most deployments."
                     : "Transparent per-device proxy to a primary node."}
                 </p>
               </button>

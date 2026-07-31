@@ -180,18 +180,18 @@ export default function Overview() {
                 </div>
                 <p className="mt-1 max-w-md text-sm text-muted-foreground">
                   {online
-                    ? `Live connection to ${status?.orgName ?? "your node"} - ${status?.plan ?? ""} plan, ${status?.licenseMode ?? ""}.`
+                    ? `Connected to ${status?.orgName ?? "your node"} on the ${status?.plan ?? ""} plan (${status?.licenseMode ?? ""} mode).`
                     : "Waiting for the Office Space Node management API to respond."}
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className="border-border/60 uppercase tracking-[0.18em]">
-                    {status?.mode ?? "-"} mode
+                    {status?.mode ?? "n/a"} mode
                   </Badge>
                   <Badge variant="outline" className="border-border/60 font-mono lowercase tracking-normal">
-                    v{status?.version ?? "-"}
+                    v{status?.version ?? "n/a"}
                   </Badge>
                   <Badge variant="outline" className="border-border/60 font-mono lowercase tracking-normal">
-                    {status?.nodeId ?? "-"}
+                    {status?.nodeId ?? "n/a"}
                   </Badge>
                 </div>
               </div>
@@ -306,15 +306,15 @@ export default function Overview() {
               <div className="flex flex-col justify-center gap-2 text-sm">
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Goroutines</span>
-                  <span className="font-mono">{latest?.goroutines ?? "-"}</span>
+                  <span className="font-mono">{latest?.goroutines ?? "n/a"}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Relay port</span>
-                  <span className="font-mono">{status?.port ?? "-"}</span>
+                  <span className="font-mono">{status?.port ?? "n/a"}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Mgmt port</span>
-                  <span className="font-mono">{status?.mgmtPort ?? "-"}</span>
+                  <span className="font-mono">{status?.mgmtPort ?? "n/a"}</span>
                 </div>
               </div>
             </div>
@@ -338,7 +338,7 @@ export default function Overview() {
               <div key={k} className="flex items-center justify-between gap-4">
                 <span className="text-muted-foreground">{k}</span>
                 <span className="truncate font-mono text-foreground/90" title={String(v ?? "")}>
-                  {v ?? "-"}
+                  {v ?? "n/a"}
                 </span>
               </div>
             ))}

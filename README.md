@@ -114,7 +114,7 @@ The self-contained **relay binary** for servers. Configure with a `.env` file or
 
 <img src="enclave-node-space/public/brand/enclave-256.png" width="72" align="left" alt="Enclave" />
 
-**The app for everyone.** Enclave Node Space is the friendly face of Office Space Node: a native Windows desktop app that bundles the relay, so a non-technical user can run and manage a node without ever touching a terminal.
+**The app for everyone.** Enclave Node Space is the friendly Interface for Office Space Node. it is a native Windows desktop app that bundles the relay, so a non-technical user can run and manage a node without ever touching a terminal.
 
 <br clear="left"/>
 

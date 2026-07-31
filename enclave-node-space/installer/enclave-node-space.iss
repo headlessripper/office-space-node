@@ -12,7 +12,7 @@
 ;   5. ship dist-win\EnclaveNodeSpace-Setup-1.0.0.exe
 
 #define AppName "Enclave Node Space"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.4"
 #define AppPublisher "Zashiron"
 #define AppExe "Enclave Node Space.exe"
 

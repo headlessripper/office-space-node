@@ -94,7 +94,7 @@ func resolveOnline(cfg *Config, nodeId string) (*LicenseInfo, error) {
 
 	// Registration is retried with back-off so a transient network blip or a
 	// serverless cold start doesn't kill startup. Auth/plan failures (401/403)
-	// are returned immediately - retrying those is pointless.
+	// are returned immediately, retrying those is pointless.
 	client := &http.Client{Timeout: 20 * time.Second}
 	backoffs := []time.Duration{0, 3 * time.Second, 6 * time.Second, 12 * time.Second}
 
@@ -118,22 +118,22 @@ func resolveOnline(cfg *Config, nodeId string) (*LicenseInfo, error) {
 		resp, err := client.Do(req)
 		if err != nil {
 			lastErr = fmt.Errorf("calling /api/nodes/register: %w", err)
-			continue // network error - retry
+			continue // network error, retry
 		}
 		raw, _ = io.ReadAll(resp.Body)
 		resp.Body.Close()
 		statusCode = resp.StatusCode
 
-		// Don't retry auth / plan rejections - they won't change.
+		// Don't retry auth / plan rejections, they won't change.
 		if statusCode == http.StatusUnauthorized || statusCode == http.StatusForbidden {
 			break
 		}
-		// Success or a non-retryable client error - stop.
+		// Success or a non-retryable client error, stop.
 		if statusCode == http.StatusOK || (statusCode >= 400 && statusCode < 500) {
 			lastErr = nil
 			break
 		}
-		// 5xx - server hiccup, retry.
+		// 5xx, server hiccup, retry.
 		lastErr = fmt.Errorf("registration failed (HTTP %d): %s", statusCode, raw)
 	}
 
@@ -203,7 +203,7 @@ func resolveAirgapped(path string) (*LicenseInfo, error) {
 	}
 
 	if !ed25519.Verify(pubKey, payloadBytes, sigBytes) {
-		return nil, fmt.Errorf("license signature verification failed - file may be tampered")
+		return nil, fmt.Errorf("license signature verification failed, file may be tampered")
 	}
 
 	var payload airgappedPayload
@@ -241,7 +241,7 @@ func resolvePublicKey() (ed25519.PublicKey, error) {
 		hexStr = licensePublicKeyHex
 	}
 	if strings.HasPrefix(hexStr, "REPLACE_") {
-		return nil, fmt.Errorf("license public key not set - compile with the real key or set OFFICE_SPACE_LICENSE_PUBLIC_KEY_HEX")
+		return nil, fmt.Errorf("license public key not set, compile with the real key or set OFFICE_SPACE_LICENSE_PUBLIC_KEY_HEX")
 	}
 	raw, err := hexDecode(hexStr)
 	if err != nil {

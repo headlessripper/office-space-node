@@ -111,7 +111,7 @@ export default function Timeline() {
           <h2 className="text-lg font-bold tracking-tight">Node lifecycle</h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Live view of the stages your Office Space Node moves through. Node
-            states update from the running relay - click a node to inspect it.
+            states update from the running relay. Click a node to inspect it.
           </p>
         </CardContent>
       </Card>

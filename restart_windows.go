@@ -17,9 +17,9 @@ func doRestart(exe string) {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
-		log.Printf("[update] failed to start updated process: %v - continuing on current binary", err)
+		log.Printf("[update] failed to start updated process: %v, continuing on current binary", err)
 		return
 	}
-	log.Printf("[update] updated process started (PID %d) - exiting old process", cmd.Process.Pid)
+	log.Printf("[update] updated process started (PID %d), exiting old process", cmd.Process.Pid)
 	os.Exit(0)
 }

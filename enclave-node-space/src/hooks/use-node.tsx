@@ -9,6 +9,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import {
+  AnalyticsSnapshot,
   ConnectionInfo,
   LogEntry,
   MetricSample,
@@ -30,6 +31,7 @@ export type LinkState = "online" | "offline" | "connecting";
 interface NodeContextValue {
   status: NodeStatus | null;
   metrics: MetricSample[];
+  analytics: AnalyticsSnapshot | null;
   connections: ConnectionInfo[];
   config: NodeConfigPayload | null;
   logs: LogEntry[];
@@ -68,6 +70,7 @@ const NodeContext = createContext<NodeContextValue | null>(null);
 export function NodeProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<NodeStatus | null>(null);
   const [metrics, setMetrics] = useState<MetricSample[]>([]);
+  const [analytics, setAnalytics] = useState<AnalyticsSnapshot | null>(null);
   const [connections, setConnections] = useState<ConnectionInfo[]>([]);
   const [config, setConfig] = useState<NodeConfigPayload | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -103,6 +106,13 @@ export function NodeProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       setLink("offline");
       setLastError(e instanceof Error ? e.message : String(e));
+    }
+    // Analytics is fetched separately and best-effort, so a transient failure
+    // never drops the whole dashboard to offline.
+    try {
+      setAnalytics(await nodeApi.analytics());
+    } catch {
+      /* keep last analytics snapshot */
     }
   }, []);
 
@@ -281,7 +291,7 @@ export function NodeProvider({ children }: { children: React.ReactNode }) {
         const saved = await desktop.config.set(c);
         setConfig(saved);
         if (c.adminKey) setAdminKey(c.adminKey);
-        toast.success(restart ? "Saved - restarting node..." : "Configuration saved.");
+        toast.success(restart ? "Saved. Restarting node..." : "Configuration saved.");
         if (restart) {
           setLink("connecting");
           setNodeProc(await desktop.node.restart());
@@ -292,7 +302,7 @@ export function NodeProvider({ children }: { children: React.ReactNode }) {
       setConfig(res.config);
       if (c.adminKey) setAdminKey(c.adminKey);
       toast.success(
-        restart ? "Saved - restarting node..." : "Configuration saved.",
+        restart ? "Saved. Restarting node..." : "Configuration saved.",
       );
       if (restart) await nodeApi.restart();
     },
@@ -373,6 +383,7 @@ export function NodeProvider({ children }: { children: React.ReactNode }) {
     () => ({
       status,
       metrics,
+      analytics,
       connections,
       config,
       logs,
@@ -402,6 +413,7 @@ export function NodeProvider({ children }: { children: React.ReactNode }) {
     [
       status,
       metrics,
+      analytics,
       connections,
       config,
       logs,

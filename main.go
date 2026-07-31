@@ -37,7 +37,7 @@ func main() {
 	log.Printf("[node] starting  mode=%s  nodeId=%s  port=%d  mgmt=%d",
 		cfg.Mode, nodeId, cfg.Port, cfg.MgmtPort)
 
-	// Resolve license - authenticates with Zashiron API or verifies local .zlic file.
+	// Resolve license, authenticates with Zashiron API or verifies local .zlic file.
 	lic, err := resolveLicense(cfg, nodeId)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "[node] license error:", err)
@@ -60,7 +60,7 @@ func main() {
 		relay = newBranchProxy(nodeId, lic, cfg)
 		log.Printf("[node] branch proxy → %s", cfg.PrimaryURL)
 	default:
-		log.Fatalf("[node] unknown mode %q - must be primary or branch", cfg.Mode)
+		log.Fatalf("[node] unknown mode %q, must be primary or branch", cfg.Mode)
 	}
 
 	// HTTP mux: WebSocket endpoint + admin kick.
@@ -86,6 +86,11 @@ func main() {
 
 	startTime := time.Now()
 
+	// Relay traffic analytics: transfers, bytes, message counts, and per device
+	// totals. Created before the servers accept connections so no traffic is
+	// missed. The hub records into the process wide analyticsStore.
+	analyticsStore = newAnalytics()
+
 	// Live metrics sampler (CPU / memory / device count) for the web UI charts.
 	metrics := newMetricsCollector(relay, 180)
 	go metrics.run(ctx, 2*time.Second)
@@ -106,15 +111,16 @@ func main() {
 		startTime: startTime,
 		logs:      logBuffer,
 		metrics:   metrics,
+		analytics: analyticsStore,
 		store:     store,
 		engine:    engine,
 		restart: func() {
 			exe, err := os.Executable()
 			if err != nil {
-				log.Printf("[control] restart failed - cannot resolve executable: %v", err)
+				log.Printf("[control] restart failed, cannot resolve executable: %v", err)
 				return
 			}
-			log.Printf("[control] restart requested via Enclave Node Space - re-executing")
+			log.Printf("[control] restart requested via Enclave Node Space, re-executing")
 			doRestart(exe)
 		},
 	})
@@ -144,9 +150,9 @@ func main() {
 
 	select {
 	case sig := <-sigCh:
-		log.Printf("[node] received %v - shutting down", sig)
+		log.Printf("[node] received %v, shutting down", sig)
 	case <-ctx.Done():
-		log.Printf("[node] context cancelled - shutting down")
+		log.Printf("[node] context cancelled, shutting down")
 	}
 
 	// Graceful drain: give in-flight transfers up to 30 s to complete.

@@ -1,9 +1,9 @@
 # Enclave Node Space
 
 An advanced web control surface for the [Office Space Node](../README.md) relay.
-It turns the headless Go binary into a live, visual command center - monitor
+It turns the headless Go binary into a live, visual command center, monitor
 connected devices, kick sessions, tune every configuration field, visualise the
-relay pipeline, and watch the node's lifecycle - all in the Enclave brand
+relay pipeline, and watch the node's lifecycle, all in the Enclave brand
 identity (navy `#070d1a` · light `#f2f4f8` · orange `#ff6b1a`).
 
 > Enclave Node Space is a companion **over** the Office Space Node, not a fork of
@@ -30,7 +30,7 @@ npm run dev
 
 Open http://localhost:5990.
 
-Everything is driven by **live data from your running node** - there is no mock
+Everything is driven by **live data from your running node**, there is no mock
 mode. If the node is unreachable the console shows an offline banner rather than
 fabricated numbers.
 
@@ -59,7 +59,7 @@ only in your browser's `localStorage`.
 | ----------- | ---------------------------------------------------------------------------------------- |
 | Overview    | Live status, real CPU/memory/uptime/device charts, node identity, and a **Restart** control |
 | Connections | Table of connected devices with per-row kick + confirmation                              |
-| Workflow    | **Orchestration builder** - register services and build/run automations on top of the node |
+| Workflow    | **Orchestration builder**, register services and build/run automations on top of the node |
 | Lifecycle   | Orbital timeline whose stage states reflect the live running node                        |
 | Logs        | Real log stream (SSE) with level filter + export                                         |
 | Settings    | Every `Config` field, mode selector, `.env` export, **Save & Restart**                   |
@@ -68,16 +68,16 @@ only in your browser's `localStorage`.
 
 The Workflow view is a real API/orchestration layer over the node:
 
-- **Services** - register any HTTP/REST endpoint (Slack, a CRM, an internal
+- **Services**, register any HTTP/REST endpoint (Slack, a CRM, an internal
   microservice) with base URL, auth header, and default headers. Add, edit, and
   remove them freely.
-- **Workflows** - build a graph of a trigger + action nodes. Each action calls a
+- **Workflows**, build a graph of a trigger + action nodes. Each action calls a
   service; request bodies/paths support `{{trigger.data.x}}` templating from the
   trigger payload and upstream step outputs.
-- **Triggers** - `manual` (Run button), `event` (`device.connected` /
+- **Triggers**, `manual` (Run button), `event` (`device.connected` /
   `device.disconnected` from the relay), `schedule` (every N seconds), or
   `webhook` (`POST /api/hooks/:path`).
-- **Runs** - every execution is recorded with per-step HTTP status, request, and
+- **Runs**, every execution is recorded with per-step HTTP status, request, and
   response, visible in the run history.
 
 Services, workflows, and run history persist to `enclave-data/*.json` beside the

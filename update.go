@@ -88,11 +88,11 @@ func isNewerVersion(candidate, current string) bool {
 // for this platform, downloads it, verifies its SHA256, atomically replaces the
 // running executable, and re-execs the process.
 //
-// All failures are logged and silently ignored - the node continues running on
+// All failures are logged and silently ignored, the node continues running on
 // the current version if anything goes wrong.
 func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 	// Only self-update a properly tagged release build. Local/dev builds report
-	// "dev" or a git hash like "5923414-dirty" - comparing those to a release
+	// "dev" or a git hash like "5923414-dirty", comparing those to a release
 	// version is meaningless and would trigger spurious updates. Build a release
 	// with a tag (e.g. v1.0.0) to opt into auto-update.
 	if !isCleanSemver(cfg.Version) {
@@ -108,7 +108,7 @@ func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 	if releasesAPI == "" {
 		return
 	}
-	log.Printf("[update] newer version available: %s (current: %s) - starting self-update", latestVersion, cfg.Version)
+	log.Printf("[update] newer version available: %s (current: %s), starting self-update", latestVersion, cfg.Version)
 
 	client := &http.Client{Timeout: 60 * time.Second}
 
@@ -129,7 +129,7 @@ func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 	platformKey := currentPlatformKey()
 	plat, ok := rel.Platforms[platformKey]
 	if !ok {
-		log.Printf("[update] no release asset found for platform %q - skipping update", platformKey)
+		log.Printf("[update] no release asset found for platform %q, skipping update", platformKey)
 		return
 	}
 
@@ -172,7 +172,7 @@ func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 	// 3. Verify SHA256.
 	expectedHash := plat.Sha256
 	if strings.HasPrefix(expectedHash, "https://") || strings.HasPrefix(expectedHash, "http://") {
-		// sha256 field is a URL pointing to a .sha256 file - fetch it.
+		// sha256 field is a URL pointing to a .sha256 file, fetch it.
 		shaResp, err := client.Get(expectedHash)
 		if err != nil {
 			log.Printf("[update] failed to fetch SHA256 file: %v", err)
@@ -189,7 +189,7 @@ func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 
 	actualHash := hex.EncodeToString(h.Sum(nil))
 	if expectedHash != "" && !strings.EqualFold(actualHash, expectedHash) {
-		log.Printf("[update] SHA256 mismatch! expected=%s actual=%s - aborting", expectedHash, actualHash)
+		log.Printf("[update] SHA256 mismatch! expected=%s actual=%s, aborting", expectedHash, actualHash)
 		os.Remove(tmpPath)
 		return
 	}
@@ -226,13 +226,13 @@ func checkAndUpdate(cfg *Config, latestVersion, releasesAPI string) {
 		// Roll back so the node keeps running on the current binary.
 		_ = os.Rename(backup, exe)
 		os.Remove(newBin)
-		log.Printf("[update] failed to move new binary into place: %v - rolled back", err)
+		log.Printf("[update] failed to move new binary into place: %v, rolled back", err)
 		return
 	}
 	// Best-effort cleanup. On Windows the .old file is still the running image
-	// and can't be deleted until the next launch; that's fine - ignore the error.
+	// and can't be deleted until the next launch; that's fine, ignore the error.
 	_ = os.Remove(backup)
-	log.Printf("[update] binary replaced - restarting as v%s", latestVersion)
+	log.Printf("[update] binary replaced, restarting as v%s", latestVersion)
 
 	// 5. Re-exec (platform-specific).
 	doRestart(exe)
@@ -253,7 +253,7 @@ func extractBinary(archivePath, exe string) (string, error) {
 	}
 	outPath := exe + ".new"
 
-	// ZIP - magic "PK\x03\x04"
+	// ZIP, magic "PK\x03\x04"
 	if len(data) >= 4 && data[0] == 'P' && data[1] == 'K' {
 		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 		if err != nil {
@@ -272,7 +272,7 @@ func extractBinary(archivePath, exe string) (string, error) {
 		return "", fmt.Errorf("%q not found in zip archive", binName)
 	}
 
-	// GZIP - magic 0x1f 0x8b → tar stream inside
+	// GZIP, magic 0x1f 0x8b → tar stream inside
 	if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
 		gz, err := gzip.NewReader(bytes.NewReader(data))
 		if err != nil {

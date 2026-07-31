@@ -90,7 +90,7 @@ export function ServicesManager({
             <Boxes className="h-5 w-5 text-primary" /> Connected services
           </DialogTitle>
           <DialogDescription>
-            Register the external systems your workflows call - any HTTP/REST
+            Register the external systems your workflows call, such as any HTTP/REST
             endpoint (Slack, a CRM, an internal microservice). These become the
             action blocks in the workflow builder.
           </DialogDescription>

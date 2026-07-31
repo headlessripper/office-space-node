@@ -1,6 +1,6 @@
 // Typed client for the Office Space Node control API (/api/* on the management
 // port, proxied in dev). Every screen in Enclave Node Space is backed by these
-// calls - there is no mock data.
+// calls. There is no mock data.
 
 export interface NodeStatus {
   nodeId: string;
@@ -28,6 +28,9 @@ export interface MetricSample {
   memTotalMB: number;
   devices: number;
   goroutines: number;
+  bytes: number;
+  transfers: number;
+  messages: number;
 }
 
 export interface MetricsResponse {
@@ -40,6 +43,40 @@ export interface ConnectionInfo {
   platform: string;
   name: string;
   connected_at: string;
+}
+
+export interface TransferRecord {
+  id: string;
+  from: string;
+  to: string;
+  name: string;
+  declaredSize: number;
+  bytes: number;
+  frames: number;
+  status: "requested" | "active" | "complete";
+  startedAt: number;
+  updatedAt: number;
+}
+
+export interface DeviceStat {
+  deviceId: string;
+  bytes: number;
+  transfers: number;
+  messages: number;
+}
+
+export interface AnalyticsSnapshot {
+  startedAt: number;
+  uptimeSeconds: number;
+  totalTransfers: number;
+  completedTransfers: number;
+  activeTransfers: number;
+  totalBytes: number;
+  totalFrames: number;
+  totalMessages: number;
+  messagesByType: Record<string, number>;
+  topDevices: DeviceStat[];
+  recentTransfers: TransferRecord[];
 }
 
 export interface LogEntry {
@@ -207,6 +244,7 @@ async function req<T>(
 export const nodeApi = {
   status: () => req<NodeStatus>("GET", "/status"),
   metrics: () => req<MetricsResponse>("GET", "/metrics"),
+  analytics: () => req<AnalyticsSnapshot>("GET", "/analytics"),
   connections: () => req<ConnectionInfo[]>("GET", "/connections"),
   kick: (id: string) => req("POST", `/connections/${encodeURIComponent(id)}/kick`),
   logs: (limit = 300) => req<LogEntry[]>("GET", `/logs?limit=${limit}`),
@@ -242,6 +280,14 @@ export const nodeApi = {
       `/runs?limit=${limit}${workflowId ? `&workflowId=${workflowId}` : ""}`,
     ),
 };
+
+export function formatBytes(n: number, digits = 1): string {
+  if (!n || n < 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+  const v = n / Math.pow(1024, i);
+  return `${v.toFixed(i === 0 ? 0 : digits)} ${units[i]}`;
+}
 
 export function formatUptime(seconds: number): string {
   const d = Math.floor(seconds / 86400);

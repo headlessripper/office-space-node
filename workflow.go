@@ -19,7 +19,7 @@ import (
 
 // Data model
 
-// Service is an external system the node can call as part of a workflow - any
+// Service is an external system the node can call as part of a workflow, any
 // HTTP/REST endpoint (Slack webhook, a CRM, an internal microservice, ...).
 type Service struct {
 	ID          string            `json:"id"`
@@ -521,7 +521,7 @@ func topoOrder(wf *Workflow) []WorkflowNode {
 		}
 	}
 	if len(out) != len(wf.Nodes) {
-		return wf.Nodes // cycle - run in declared order
+		return wf.Nodes // cycle, run in declared order
 	}
 	return out
 }

@@ -20,6 +20,7 @@ type apiDeps struct {
 	startTime time.Time
 	logs      *LogBuffer
 	metrics   *MetricsCollector
+	analytics *Analytics
 	store     *WorkflowStore
 	engine    *WorkflowEngine
 	restart   func()
@@ -43,6 +44,10 @@ func registerAPI(mux *http.ServeMux, d *apiDeps) {
 			"latest":  d.metrics.Latest(),
 			"history": d.metrics.History(),
 		})
+	})
+
+	api.HandleFunc("GET /api/analytics", func(w http.ResponseWriter, r *http.Request) {
+		writeAPIJSON(w, 200, d.analytics.Snapshot())
 	})
 
 	api.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
@@ -370,7 +375,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 
 func (d *apiDeps) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	if d.cfg.AdminKey == "" {
-		return true // no admin key configured - open (private port)
+		return true // no admin key configured, open (private port)
 	}
 	if r.Header.Get("X-Admin-Key") == d.cfg.AdminKey {
 		return true

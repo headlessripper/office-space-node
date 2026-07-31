@@ -1,7 +1,7 @@
 {
   "name": "enclave-node-space",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.4",
   "type": "module",
   "description": "Enclave Node Space - desktop control surface for the Office Space Node relay.",
   "author": "Zashiron",

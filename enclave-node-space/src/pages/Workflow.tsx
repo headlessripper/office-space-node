@@ -189,7 +189,7 @@ export default function Workflow() {
 
   function openNewNode() {
     if (services.length === 0) {
-      toast.info("Add a service first - that's what action nodes call.");
+      toast.info("Add a service first. That's what action nodes call.");
       setServicesOpen(true);
       return;
     }
@@ -254,7 +254,7 @@ export default function Workflow() {
               </h2>
               <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
                 Connect external services to your node and build automations on
-                top of the relay - triggered manually, on device events, on a
+                top of the relay, triggered manually, on device events, on a
                 schedule, or via inbound webhooks.
               </p>
             </div>
@@ -270,7 +270,7 @@ export default function Workflow() {
 
       {link !== "online" && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-          Node offline - connect to manage workflows.
+          Node offline. Connect to manage workflows.
         </div>
       )}
 
@@ -471,7 +471,7 @@ export default function Workflow() {
                               </span>{" "}
                               <span className="text-foreground/80">{s.request}</span>
                               {s.error && (
-                                <span className="text-destructive"> - {s.error}</span>
+                                <span className="text-destructive">: {s.error}</span>
                               )}
                             </div>
                           ))}

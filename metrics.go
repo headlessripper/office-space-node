@@ -18,6 +18,10 @@ type MetricSample struct {
 	MemTotalMB int64   `json:"memTotalMB"`
 	Devices    int     `json:"devices"`
 	Goroutines int     `json:"goroutines"`
+	// Cumulative relay traffic, so the UI can derive throughput from deltas.
+	Bytes     int64 `json:"bytes"`
+	Transfers int64 `json:"transfers"`
+	Messages  int64 `json:"messages"`
 }
 
 // MetricsCollector samples system + relay metrics on an interval and keeps a
@@ -64,6 +68,9 @@ func (m *MetricsCollector) sample() {
 	if vm, err := mem.VirtualMemory(); err == nil && vm != nil {
 		s.MemMB = int64(vm.Used / (1024 * 1024))
 		s.MemTotalMB = int64(vm.Total / (1024 * 1024))
+	}
+	if analyticsStore != nil {
+		s.Bytes, s.Transfers, s.Messages = analyticsStore.Totals()
 	}
 
 	m.mu.Lock()

@@ -9,6 +9,7 @@ import { TitleBar } from "@/components/enclave/titlebar";
 import Landing from "@/pages/Landing";
 import Overview from "@/pages/Overview";
 import Connections from "@/pages/Connections";
+import Analytics from "@/pages/Analytics";
 import Workflow from "@/pages/Workflow";
 import Timeline from "@/pages/Timeline";
 import Logs from "@/pages/Logs";
@@ -17,6 +18,7 @@ import Settings from "@/pages/Settings";
 const VIEWS: Record<ViewId, React.ComponentType> = {
   overview: Overview,
   connections: Connections,
+  analytics: Analytics,
   workflow: Workflow,
   timeline: Timeline,
   logs: Logs,
@@ -56,11 +58,7 @@ export default function App() {
               {/* Subtle animated Enclave backdrop behind the whole console */}
               <DottedSurface />
               <div className="relative z-10">
-                <Shell
-                  view={view}
-                  onNavigate={setView}
-                  onExit={() => setEntered(false)}
-                >
+                <Shell view={view} onNavigate={setView}>
                   <ActiveView />
                 </Shell>
               </div>

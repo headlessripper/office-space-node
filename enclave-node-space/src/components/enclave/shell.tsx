@@ -1,8 +1,8 @@
 import { motion } from "framer-motion";
 import {
+  BarChart3,
   GitBranch,
   LayoutDashboard,
-  LogOut,
   type LucideIcon,
   Orbit,
   ScrollText,
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 export type ViewId =
   | "overview"
   | "connections"
+  | "analytics"
   | "workflow"
   | "timeline"
   | "logs"
@@ -26,6 +27,7 @@ export type ViewId =
 const NAV: { id: ViewId; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "connections", label: "Connections", icon: Users },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "workflow", label: "Workflow", icon: GitBranch },
   { id: "timeline", label: "Lifecycle", icon: Orbit },
   { id: "logs", label: "Logs", icon: ScrollText },
@@ -51,12 +53,10 @@ function LinkPill({ link }: { link: LinkState }) {
 export function Shell({
   view,
   onNavigate,
-  onExit,
   children,
 }: {
   view: ViewId;
   onNavigate: (v: ViewId) => void;
-  onExit: () => void;
   children: React.ReactNode;
 }) {
   const { link, status, connections } = useNode();
@@ -102,19 +102,13 @@ export function Shell({
             );
           })}
         </nav>
-        <div className="space-y-3 border-t border-border/60 p-4">
+        <div className="border-t border-border/60 p-4">
           <div className="rounded-lg border border-border/60 bg-muted/20 p-3 text-xs">
             <div className="text-muted-foreground">Managing node</div>
             <div className="mt-0.5 truncate font-mono font-medium">
-              {status?.nodeId ?? "-"}
+              {status?.nodeId ?? "n/a"}
             </div>
           </div>
-          <button
-            onClick={onExit}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
-          >
-            <LogOut className="h-4 w-4" /> Exit console
-          </button>
         </div>
       </aside>
 
